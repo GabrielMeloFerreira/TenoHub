@@ -33,9 +33,11 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
+  // Fundo dos temas Escuro e Papel. Depois de carregar, a cor segue o tema escolhido
+  // no app (features/appearance/apply.ts).
   themeColor: [
-    { media: '(prefers-color-scheme: dark)', color: '#1a1917' },
-    { media: '(prefers-color-scheme: light)', color: '#fdfcfa' },
+    { media: '(prefers-color-scheme: dark)', color: '#1a1612' },
+    { media: '(prefers-color-scheme: light)', color: '#f8f5ee' },
   ],
 }
 

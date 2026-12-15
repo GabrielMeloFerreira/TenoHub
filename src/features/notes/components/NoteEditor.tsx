@@ -46,6 +46,8 @@ export interface NoteEditorProps {
   onBack?: () => void
   /** Botão "Nova nota" quando nenhuma nota está aberta. */
   onCreateNote?: () => void
+  /** Conteúdo extra no topo da nota (ex.: tempo do foco no celular). */
+  topBarExtra?: React.ReactNode
   emptyText?: string
 }
 
@@ -70,6 +72,7 @@ export default function NoteEditor({
   onToggleFocusMode,
   onBack,
   onCreateNote,
+  topBarExtra,
   emptyText = 'Selecione uma nota ou crie uma nova.',
 }: NoteEditorProps) {
   const mod = useIsMac() ? '⌘' : 'Ctrl'
@@ -209,6 +212,7 @@ export default function NoteEditor({
         onTrash={() => onTrash(id)}
         onToggleFocusMode={onToggleFocusMode}
         onBack={onBack}
+        extra={topBarExtra}
       />
 
       <ToolBar editor={editor} />

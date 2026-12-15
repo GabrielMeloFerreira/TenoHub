@@ -41,6 +41,8 @@ interface NoteTopBarProps {
   onTrash: () => void
   onToggleFocusMode: () => void
   onBack?: () => void
+  /** Conteúdo extra antes das ações (ex.: tempo do foco no celular). */
+  extra?: React.ReactNode
 }
 
 export default function NoteTopBar({
@@ -60,6 +62,7 @@ export default function NoteTopBar({
   onTrash,
   onToggleFocusMode,
   onBack,
+  extra,
 }: NoteTopBarProps) {
   const displayTitle = title.trim() || 'Sem título'
 
@@ -101,6 +104,7 @@ export default function NoteTopBar({
       </nav>
 
       <div className="flex shrink-0 items-center gap-0.5">
+        {extra}
         <button
           type="button"
           title="Lembretes (em breve)"

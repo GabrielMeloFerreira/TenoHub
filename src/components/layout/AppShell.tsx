@@ -466,6 +466,7 @@ export default function AppShell({
     />
   )
 
+  const noteOpenOnMobile = isMobile && selectedNote !== null && (view === 'notes' || view === 'search')
   // Modo foco só faz sentido com uma nota aberta.
   const inFocus = focusMode && !isMobile && selectedNote !== null && (view === 'notes' || view === 'search')
   // Lista recolhida só no desktop e com nota aberta (sem nota, a lista é o que há para ver).
@@ -493,6 +494,8 @@ export default function AppShell({
       onToggleFocusMode={toggleFocusMode}
       onBack={() => selectNote(null)}
       onCreateNote={handleCreateNote}
+      // O cabeçalho do celular some com a nota aberta: o tempo do foco vem para cá.
+      topBarExtra={isMobile ? <FocusPanel compact /> : undefined}
     />
   )
 
@@ -629,7 +632,9 @@ export default function AppShell({
       )}
 
       <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        {isMobile && (
+        {/* Celular com nota aberta: a barra da nota (com o "voltar") já é o cabeçalho;
+            mostrar este também empilharia dois cabeçalhos. */}
+        {isMobile && !noteOpenOnMobile && (
           <div className="flex h-11 shrink-0 items-center gap-2 border-b border-border px-2">
             <SidebarTrigger className="size-8" />
             <span className="truncate text-sm font-medium text-foreground">

@@ -67,10 +67,35 @@ export function applyAppearance(a: Appearance) {
     root.style.removeProperty('--accent-fg')
   }
 
+  syncThemeColor(theme)
+
   root.style.fontSize = a.fontScale === 1 ? '' : `${a.fontScale * 100}%`
   // A fonte em si é aplicada pelo CSS do editor (features/notes/editor.css).
   if (a.editorFont === 'sans') delete root.dataset.editorFont
   else root.dataset.editorFont = a.editorFont
+}
+
+/**
+ * Cor da barra do navegador / do app instalado (<meta name="theme-color">) igual ao
+ * fundo do tema escolhido, e não ao claro/escuro do sistema. Os temas com gradiente
+ * usam a cor base do gradiente.
+ */
+function syncThemeColor(theme: ReturnType<typeof themeById>) {
+  const color =
+    'swatch' in theme
+      ? theme.swatch[0]
+      : getComputedStyle(document.documentElement).getPropertyValue('--app-base').trim()
+  if (!color) return
+  const metas = document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')
+  if (metas.length === 0) {
+    const meta = document.createElement('meta')
+    meta.name = 'theme-color'
+    meta.content = color
+    document.head.appendChild(meta)
+    return
+  }
+  // O Next gera uma por esquema (media); todas passam a seguir o tema do app.
+  metas.forEach((meta) => meta.setAttribute('content', color))
 }
 
 export function readCachedAppearance(): Appearance {
