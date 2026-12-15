@@ -1,11 +1,11 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 
 import { createClient } from '@/lib/supabase/server'
 import { requireUser } from '@/server/auth'
+import { siteUrl } from '@/server/site-url'
 import {
   emailSchema,
   loginSchema,
@@ -15,20 +15,6 @@ import {
 } from '../schema'
 
 export type AuthState = { error?: string; success?: string } | null
-
-/**
- * URL base para os links de e-mail (confirmação, troca de senha) e o retorno do OAuth.
- *
- * Prioriza NEXT_PUBLIC_SITE_URL: o header Origin vem do cliente. O Supabase só aceita
- * destinos da lista "Redirect URLs" do projeto, então o fallback para o Origin serve ao
- * desenvolvimento local sem a variável.
- */
-async function siteUrl() {
-  const fromEnv = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/+$/, '')
-  if (fromEnv) return fromEnv
-  const h = await headers()
-  return h.get('origin') ?? ''
-}
 
 export async function login(_prev: AuthState, formData: FormData): Promise<AuthState> {
   const parsed = loginSchema.safeParse({

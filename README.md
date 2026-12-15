@@ -49,7 +49,7 @@
 - [x] Compartilhar nota por link
 - [x] Lembretes e notificações
 - [x] Exportar notas (Markdown/PDF)
-- [ ] Pagamento do Pro (a tela de assinatura e o plano em `subscriptions` já existem; falta o gateway em `startCheckout`)
+- [x] Pagamento do Pro (Stripe: cartão recorrente e Pix por período)
 - [x] Sync incremental (`?since=`). A busca continua no aparelho: ele tem todas as notas (offline), então buscar no servidor só valeria se um dia o app passar a carregar as notas aos poucos.
 
 ---
@@ -151,15 +151,24 @@ Em produção (HTTPS), o navegador oferece instalar o Tenohub:
 
 O service worker (`public/sw.js`) só é registrado em produção. Ele guarda a página do app para abrir offline (os dados já ficam no IndexedDB) e é limpo no logout.
 
-### Plano Pro (enquanto não há pagamento)
+### Pagamento do Pro (Stripe)
 
-A tela do Pro (barra lateral › *Conhecer o Pro*, Configurações › Plano, paleta de comandos ou `/?tela=pro`) já tem a escolha do plano (mensal/anual), da forma de pagamento (cartão/Pix) e o resumo. Falta só o pagamento em si:
+O checkout é a página hospedada do Stripe: o cartão e o QR Code do Pix nunca passam pelo app.
 
-- **Preços e recursos** ficam em `src/features/pro/catalog.ts` (valores em centavos).
-- **Integração do gateway**: `startCheckout` em `src/features/pro/server/actions.ts`. Hoje ela valida o pedido e responde que o pagamento ainda não está disponível (nenhuma cobrança é feita). É ali que se cria a cobrança, com o preço do catálogo, nunca um valor vindo do cliente. A linha em `subscriptions` deve ser gravada pelo webhook do gateway.
-- O passo 3 da tela ("Pagamento") é onde entra o formulário seguro do provedor (cartão) ou o QR Code do Pix.
+- **Cartão**: assinatura recorrente (mensal ou anual). O Stripe renova e avisa por webhook; o assinante troca o cartão, vê faturas e cancela em **Gerenciar assinatura** (portal de cobrança do Stripe).
+- **Pix**: pagamento único que libera 1 ou 12 meses (o Stripe não faz Pix recorrente). Um novo Pix soma ao que ainda falta.
 
-O app considera Pro quem tem uma linha em `subscriptions` com `plan = 'pro'` e `status` `active` ou `trialing` dentro do período. Para testar:
+Para ligar:
+
+1. No [painel do Stripe](https://dashboard.stripe.com): ative **Pix** e **Cartão** em Settings › Payment methods e salve uma configuração do **Customer portal** (Settings › Billing › Customer portal).
+2. `STRIPE_SECRET_KEY` (Developers › API keys) no `.env.local` / na hospedagem.
+3. Crie um webhook (Developers › Webhooks) para `https://SEU-SITE/api/webhooks/stripe` com os eventos `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `customer.subscription.created`, `customer.subscription.updated` e `customer.subscription.deleted`, e coloque o segredo dele em `STRIPE_WEBHOOK_SECRET`. Em desenvolvimento: `stripe listen --forward-to localhost:3000/api/webhooks/stripe`.
+
+Sem `STRIPE_SECRET_KEY`, a tela do Pro continua funcionando e o botão responde que o pagamento não está disponível (nada é cobrado).
+
+- **Preços** ficam em `src/features/pro/catalog.ts` (centavos). O checkout usa sempre o preço do catálogo, nunca um valor vindo do cliente.
+- A linha em `subscriptions` é gravada **só pelo webhook** (assinatura conferida com `STRIPE_WEBHOOK_SECRET`). Os eventos podem chegar repetidos ou fora de ordem: o Pix é idempotente pela sessão, e a assinatura no cartão é relida no Stripe a cada evento.
+- O app considera Pro quem tem `plan = 'pro'` e `status` `active` ou `trialing` dentro do período. Para testar sem pagar:
 
 ```sql
 insert into subscriptions (user_id, plan, status, current_period_end)

@@ -254,5 +254,8 @@ export const subscriptions = pgTable('subscriptions', {
   plan: text('plan').notNull().default('free'),
   currentPeriodEnd: timestamp('current_period_end', { withTimezone: true }),
   provider: text('provider'),
+  // Stripe: id da assinatura (cartão, "sub_…") ou da sessão de checkout que pagou o
+  // período (Pix, "cs_…"). customerId abre o portal de cobrança (trocar cartão, cancelar).
   externalId: text('external_id'),
+  customerId: text('customer_id'),
 })

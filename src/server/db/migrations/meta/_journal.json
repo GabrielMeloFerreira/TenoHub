@@ -78,6 +78,13 @@
       "when": 1797347539099,
       "tag": "0010_incremental_sync",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797347893463,
+      "tag": "0011_stripe_customer",
+      "breakpoints": true
     }
   ]
 }

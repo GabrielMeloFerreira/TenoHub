@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import {
   Calendar,
@@ -48,7 +48,7 @@ import { useNotes } from '@/features/notes/hooks/useNotes'
 import { sortNotes } from '@/features/notes/sync/merge'
 import type { Note } from '@/features/notes/types'
 import SearchPanel from '@/features/search/components/SearchPanel'
-import ProView from '@/features/pro/components/ProView'
+import ProView, { type CheckoutReturn } from '@/features/pro/components/ProView'
 import SettingsView from '@/features/settings/components/SettingsView'
 import TagList from '@/features/tags/components/TagList'
 import { useTags } from '@/features/tags/hooks/useTags'
@@ -62,7 +62,7 @@ import TrashView from '@/features/trash/components/TrashView'
 import { exportAllNotes } from '@/features/notes/export/download'
 import { useReminderNotifier } from '@/features/reminders/useReminderNotifier'
 import { mutate } from '@/lib/mutate'
-import type { PlanInfo } from '@/lib/plan'
+import type { BillingInfo, PlanInfo } from '@/lib/plan'
 import { mutationKeys, queryKeys } from '@/lib/query-keys'
 import { toast } from '@/lib/toast'
 import { readStoredNoteLayout, readStoredTaskView, useUiStore, type ListFilter, type View } from '@/stores/ui-store'
@@ -80,6 +80,7 @@ interface AppShellProps {
   initialAutomations: Automation[]
   appearance: Appearance | null
   plan: PlanInfo
+  billing: BillingInfo
   user: AppUser
 }
 
@@ -103,6 +104,7 @@ export default function AppShell({
   initialAutomations,
   appearance,
   plan,
+  billing,
   user,
 }: AppShellProps) {
   const qc = useQueryClient()
@@ -337,6 +339,9 @@ export default function AppShell({
     [setNoteWidth]
   )
 
+  // Volta da página de pagamento do Stripe (?checkout=sucesso|cancelado): aviso na tela do Pro.
+  const [checkoutReturn, setCheckoutReturn] = useState<CheckoutReturn | null>(null)
+
   /** Abre uma nota ou tarefa (clique no lembrete, na notificação ou no aviso). */
   const openReminder = useCallback(
     ({ kind, id }: { kind: 'note' | 'task'; id: string }) => {
@@ -364,18 +369,22 @@ export default function AppShell({
       const acao = params.get('acao')
       const nota = params.get('nota')
       const tarefa = params.get('tarefa')
+      const checkout = params.get('checkout')
+      if (checkout === 'sucesso' || checkout === 'cancelado') setCheckoutReturn(checkout)
       if (tela === 'tarefas') setView('tasks')
       else if (tela === 'calendario') setView('calendar')
       else if (tela === 'pro') setView('pro')
       if (acao === 'nova-nota') handleCreateNote()
       if (nota) openReminder({ kind: 'note', id: nota })
       if (tarefa) openReminder({ kind: 'task', id: tarefa })
-      return Boolean(tela || acao || nota || tarefa)
+      return Boolean(tela || acao || nota || tarefa || checkout)
     },
     [setView, handleCreateNote, openReminder]
   )
 
   useEffect(() => {
+    // O endereço só existe no navegador: lido uma vez, na abertura.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (openFromUrl(window.location.search)) window.history.replaceState(null, '', '/')
     // eslint-disable-next-line react-hooks/exhaustive-deps -- só na abertura
   }, [])
@@ -644,7 +653,15 @@ export default function AppShell({
       content = <SettingsView user={user} plan={plan} onOpenPro={openPro} onExportAll={handleExportAll} />
       break
     case 'pro':
-      content = <ProView plan={plan} onTryThemes={() => setView('settings')} />
+      content = (
+        <ProView
+          plan={plan}
+          billing={billing}
+          checkoutReturn={checkoutReturn}
+          onDismissCheckoutReturn={() => setCheckoutReturn(null)}
+          onTryThemes={() => setView('settings')}
+        />
+      )
       break
     default:
       content = (

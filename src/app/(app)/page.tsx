@@ -11,7 +11,7 @@ import {
 } from '@/features/tasks/server/queries'
 import { newId } from '@/lib/id'
 import { requireUser } from '@/server/auth'
-import { getPlan } from '@/server/plan'
+import { getBilling, getPlan } from '@/server/plan'
 
 export default async function Home() {
   const user = await requireUser()
@@ -27,6 +27,7 @@ export default async function Home() {
     initialAutomations,
     appearance,
     plan,
+    billing,
   ] = await Promise.all([
     listNotes(user.id),
     listFolders(user.id),
@@ -37,6 +38,7 @@ export default async function Home() {
     listAutomations(user.id),
     getAppearance(user.id),
     getPlan(user.id),
+    getBilling(user.id),
   ])
 
   const meta = user.user_metadata ?? {}
@@ -58,6 +60,7 @@ export default async function Home() {
       initialAutomations={initialAutomations}
       appearance={appearance}
       plan={plan}
+      billing={billing}
       user={{ name, email: user.email ?? '', avatarUrl: avatarUrl ?? null }}
     />
   )
