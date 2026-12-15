@@ -638,7 +638,14 @@ export default function AppShell({
             <FocusPanel compact />
           </div>
         )}
-        <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">{content}</div>
+        {/* key: cada tela entra com um fade. Notas e busca contam como a mesma tela para
+            o editor não ser recriado ao alternar entre elas. */}
+        <div
+          key={view === 'search' ? 'notes' : view}
+          className="relative flex min-h-0 min-w-0 flex-1 animate-appear overflow-hidden"
+        >
+          {content}
+        </div>
       </main>
     </>
   )

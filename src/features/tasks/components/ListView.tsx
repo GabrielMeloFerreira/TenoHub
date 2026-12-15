@@ -1,14 +1,15 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { ChevronDown, ChevronRight, FileText, Plus } from 'lucide-react'
+import { ChevronDown, FileText, Plus } from 'lucide-react'
 
+import { staggerRef } from '@/lib/stagger'
 import { cn } from '@/lib/utils'
 import { formatDue, taskGroup, toDate, type TaskGroupKey } from '../dates'
 import type { NewTaskInput } from '../hooks/useTasks'
 import { byBoardOrder, isOverdue, priorityMeta } from '../model'
 import type { Task, TaskColumn } from '../types'
-import { ChecklistProgress, ColumnPill, FocusTime, PriorityFlag, TaskCheckbox } from './TaskBits'
+import { ChecklistProgress, ColumnPill, FocusTime, PriorityFlag, TaskCheckbox, TaskTitle } from './TaskBits'
 
 export type ListGroupBy = 'column' | 'due'
 
@@ -105,14 +106,14 @@ export default function ListView({ tasks, columns, groupBy, noteTitles, onOpen, 
                 aria-label={open ? `Recolher ${group.label}` : `Expandir ${group.label}`}
                 className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
               >
-                {open ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+                <ChevronDown size={15} className={cn('transition-transform duration-200', !open && '-rotate-90')} />
               </button>
               <ColumnPill name={group.label} color={group.color} />
               <span className="text-xs text-muted-foreground tabular-nums">{group.tasks.length}</span>
             </header>
 
             {open && (
-              <ul className="overflow-hidden rounded-xl border border-border bg-card/40">
+              <ul ref={staggerRef} data-entering="" className="stagger overflow-hidden rounded-xl border border-border bg-card/40">
                 {group.tasks.map((task) => (
                   <ListRow
                     key={task.id}
@@ -174,8 +175,8 @@ function ListRow({
         <div className="flex min-w-0 items-center gap-3">
           <TaskCheckbox task={task} onToggle={(origin) => onToggleDone(task, origin)} />
           <div className="flex min-w-0 flex-col">
-            <span className={cn('truncate text-sm', done ? 'text-muted-foreground line-through' : 'text-foreground')}>
-              {task.title}
+            <span className={cn('truncate text-sm transition-colors duration-200', done ? 'text-muted-foreground' : 'text-foreground')}>
+              <TaskTitle title={task.title} done={done} />
             </span>
             {/* No celular, os detalhes vão embaixo do título. */}
             <span className="mt-0.5 flex flex-wrap items-center gap-2 md:hidden">

@@ -4,6 +4,7 @@ import { useCallback, useMemo, useState } from 'react'
 import { ChartGantt, Eye, EyeOff, ListTodo, Search, SquareKanban, Zap } from 'lucide-react'
 
 import type { Note } from '@/features/notes/types'
+import { staggerRef } from '@/lib/stagger'
 import { useUiStore } from '@/stores/ui-store'
 import { normalize } from '@/features/search/search'
 import { cn } from '@/lib/utils'
@@ -169,10 +170,12 @@ export default function TasksView(props: TasksViewProps) {
                 onClick={() => onChangeView(value)}
                 aria-current={view === value ? 'page' : undefined}
                 className={cn(
-                  'inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3 pb-3 text-sm transition-colors',
+                  // Sublinhado que "cresce" a partir do centro na aba escolhida.
+                  'relative inline-flex shrink-0 items-center gap-1.5 px-3 pb-3 text-sm transition-colors',
+                  'after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:origin-center after:rounded-full after:bg-primary after:transition-transform after:duration-300 after:ease-out-soft',
                   view === value
-                    ? 'border-primary font-medium text-foreground'
-                    : 'border-transparent text-muted-foreground hover:text-foreground'
+                    ? 'font-medium text-foreground after:scale-x-100'
+                    : 'text-muted-foreground after:scale-x-0 hover:text-foreground'
                 )}
               >
                 <Icon size={15} />
@@ -197,7 +200,7 @@ export default function TasksView(props: TasksViewProps) {
                     aria-checked={groupBy === value}
                     onClick={() => setGroupBy(value)}
                     className={cn(
-                      'rounded-md px-2.5 py-1 transition-colors',
+                      'rounded-md px-2.5 py-1 transition-[color,background-color,box-shadow] duration-200',
                       groupBy === value ? 'bg-background text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'
                     )}
                   >
@@ -350,7 +353,7 @@ function StatsStrip({ stats }: { stats: Stats }) {
   return (
     // Celular: faixa que rola para o lado; desktop: quatro colunas.
     // scroll-px-4: o encaixe (snap) respeita a margem, senão o 1º cartão cola na borda.
-    <div className="-mx-4 mt-5 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1 md:mx-0 md:scroll-px-0 md:px-0 lg:grid lg:grid-cols-4 lg:overflow-visible">
+    <div ref={staggerRef} data-entering="" className="stagger -mx-4 mt-5 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1 md:mx-0 md:scroll-px-0 md:px-0 lg:grid lg:grid-cols-4 lg:overflow-visible">
       {cards.map((c) => (
         <div
           key={c.label}

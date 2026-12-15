@@ -115,13 +115,17 @@ export default function NoteTopBar({
           title={isFavorite ? 'Remover dos favoritos' : 'Favoritar'}
           aria-label={isFavorite ? 'Remover dos favoritos' : 'Favoritar'}
           aria-pressed={isFavorite}
-          onClick={onToggleFavorite}
+          onClick={(e) => {
+            // Ao favoritar, a estrela dá um "pop" (só no clique, não ao abrir a nota).
+            if (!isFavorite) popIcon(e.currentTarget.querySelector('svg'))
+            onToggleFavorite()
+          }}
           className={cn(
             getStatelessButtonClass(),
             isFavorite && 'text-amber-400 hover:text-amber-300'
           )}
         >
-          <Star size={16} className={isFavorite ? 'fill-current' : undefined} />
+          <Star size={16} className={cn('transition-[fill] duration-200', isFavorite && 'fill-current')} />
         </button>
 
         <Menu>
@@ -168,5 +172,18 @@ export default function NoteTopBar({
         </button>
       </div>
     </header>
+  )
+}
+
+function popIcon(el: Element | null) {
+  if (!el || typeof el.animate !== 'function') return
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  el.animate(
+    [
+      { transform: 'scale(0.6) rotate(-15deg)' },
+      { transform: 'scale(1.25) rotate(8deg)', offset: 0.6 },
+      { transform: 'scale(1) rotate(0)' },
+    ],
+    { duration: 420, easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)' }
   )
 }

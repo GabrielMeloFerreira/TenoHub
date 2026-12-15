@@ -36,6 +36,7 @@
 - ⌨️ **Paleta de comandos** (`Ctrl/⌘ K`): buscar notas e tarefas, navegar, criar e trocar o tema pelo teclado.
 - 📅 **Calendário** em tela própria, com os prazos das tarefas.
 - 🎉 Confete ao concluir uma tarefa (dá para desligar).
+- ✨ **Animações discretas**: telas e listas entram em cascata, o check da tarefa dá um "pop" e risca o título, a nota desliza no celular e a troca de tema faz um fade. Tudo desliga com "reduzir movimento" do sistema.
 - 🎨 **Aparência** no estilo do Discord: temas Papel, Escuro, Grafite, Onyx e Sistema, 5 cores de destaque, tamanho do texto e fonte das notas — salvos na conta e aplicados sem piscar. No **Pro**: 6 temas de cor com gradiente e cor de destaque personalizada (quem é grátis experimenta em prévia).
 - 📱 **App instalável (PWA)**: ícone na tela inicial, tela cheia, atalhos no ícone e abre sem internet. 🎯 Modo foco no editor.
 - 🔐 **Login** com e-mail/senha ou Google, confirmação de e-mail e "esqueci minha senha" (Supabase Auth).

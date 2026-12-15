@@ -35,6 +35,19 @@ export function resolveTheme(a: Appearance): ThemeId {
   return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'paper'
 }
 
+/**
+ * Roda `update` dentro de uma View Transition (fade entre o antes e o depois), onde o
+ * navegador suporta e o usuário não pediu para reduzir movimento.
+ */
+export function withViewTransition(update: () => void) {
+  const doc = document as Document & { startViewTransition?: (cb: () => void) => unknown }
+  if (!doc.startViewTransition || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    update()
+    return
+  }
+  doc.startViewTransition(update)
+}
+
 export function applyAppearance(a: Appearance) {
   const root = document.documentElement
   const theme = themeById(resolveTheme(a))

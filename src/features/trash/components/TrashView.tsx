@@ -8,6 +8,7 @@ import { editorExtensions } from '@/features/notes/editor-extensions'
 import { useTrash } from '@/features/notes/hooks/useNotes'
 import type { Note } from '@/features/notes/types'
 import { ensureTitleBodyDoc, formatRelativePast, previewFromDoc } from '@/features/notes/utils'
+import { staggerRef } from '@/lib/stagger'
 import { cn } from '@/lib/utils'
 import '@/features/notes/editor.css'
 
@@ -59,7 +60,7 @@ export default function TrashView() {
           </button>
         </header>
 
-        <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-3 pb-4">
+        <div ref={staggerRef} data-entering="" className="stagger flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-3 pb-4">
           {isLoading ? (
             <p className="mt-8 text-center text-sm text-muted-foreground">Carregando…</p>
           ) : trash.length === 0 ? (

@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useActionState } from 'react'
 
+import { staggerRef } from '@/lib/stagger'
 import { requestPasswordReset, type AuthState } from '../server/actions'
 import { Notice, authInputClass, type NoticeData } from './form'
 
@@ -13,7 +14,7 @@ export default function ForgotPasswordForm({ notice = null }: { notice?: NoticeD
   )
 
   return (
-    <div className="mx-auto flex min-h-svh w-full max-w-sm flex-col justify-center gap-6 px-4">
+    <div ref={staggerRef} data-entering="" className="stagger mx-auto flex min-h-svh w-full max-w-sm flex-col justify-center gap-6 px-4">
       <div>
         <h1 className="text-2xl font-semibold text-foreground">Redefinir senha</h1>
         <p className="mt-2 text-sm text-muted-foreground">

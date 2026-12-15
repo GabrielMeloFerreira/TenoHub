@@ -53,9 +53,9 @@ function NoteCard({ note, isSelected, onSelect, snippet, draggableCard = true }:
       onClick={() => onSelect(note.id)}
       aria-current={isSelected ? 'true' : undefined}
       className={cn(
-        'flex w-full flex-col gap-1 rounded-[10px] border border-transparent bg-card p-3 text-left transition-colors hover:bg-muted',
+        'flex w-full flex-col gap-1 rounded-[10px] border border-transparent bg-card p-3 text-left transition-[background-color,border-color,opacity,scale] duration-200 hover:bg-muted active:scale-[0.99]',
         isSelected && 'border-primary bg-muted',
-        dragging && 'opacity-50'
+        dragging && 'scale-[0.98] opacity-50'
       )}
     >
       <span className="flex min-w-0 items-center gap-1.5">

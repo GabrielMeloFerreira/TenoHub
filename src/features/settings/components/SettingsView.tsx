@@ -14,6 +14,7 @@ import ProCard from '@/features/appearance/components/ProCard'
 import { endPreview } from '@/features/appearance/store'
 import InstallCard from '@/features/pwa/InstallCard'
 import type { PlanInfo } from '@/lib/plan'
+import { staggerRef } from '@/lib/stagger'
 import { cn } from '@/lib/utils'
 
 interface SettingsViewProps {
@@ -50,7 +51,7 @@ export default function SettingsView({ user, plan, onOpenPro }: SettingsViewProp
 
   return (
     <div className="min-w-0 flex-1 overflow-y-auto">
-      <div className="mx-auto w-full max-w-2xl px-4 py-6 md:px-8">
+      <div ref={staggerRef} data-entering="" className="stagger mx-auto w-full max-w-2xl px-4 py-6 md:px-8">
         <h2 className="text-lg font-semibold text-foreground">Configurações</h2>
 
         <Section title="Perfil">

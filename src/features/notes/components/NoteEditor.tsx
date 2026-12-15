@@ -76,6 +76,11 @@ export default function NoteEditor({
   // Nota carregada no editor (id + versão do servidor em que o conteúdo se baseia).
   const loaded = useRef<{ id: string; version: number } | null>(null)
 
+  // Área que rola e coluna do texto: ao trocar de nota, volta ao topo e o texto entra
+  // com um fade (o editor é o mesmo; só o documento muda).
+  const scrollRef = useRef<HTMLDivElement | null>(null)
+  const columnRef = useRef<HTMLDivElement | null>(null)
+
   const callbacks = useRef({ onChangeContent, onFlush })
   useEffect(() => {
     callbacks.current = { onChangeContent, onFlush }
@@ -117,6 +122,9 @@ export default function NoteEditor({
     if (!prev || prev.id !== note.id) {
       loaded.current = { id: note.id, version: note.version }
       editor.commands.setContent(doc, { emitUpdate: false })
+      // Sem isso a nota nova abre na altura em que a anterior estava rolada.
+      if (scrollRef.current) scrollRef.current.scrollTop = 0
+      if (prev) fadeIn(columnRef.current)
       // Nota recém-criada: cursor no título, pronto para digitar.
       const { focusRequest, requestFocus } = useUiStore.getState()
       if (focusRequest === note.id) {
@@ -153,14 +161,14 @@ export default function NoteEditor({
 
   if (!note) {
     return (
-      <div className="hidden h-full flex-1 flex-col items-center justify-center gap-3 px-6 text-center md:flex">
-        <NotebookPen size={28} className="text-muted-foreground/50" aria-hidden="true" />
+      <div className="hidden h-full flex-1 animate-rise flex-col items-center justify-center gap-3 px-6 text-center md:flex">
+        <NotebookPen size={28} className="animate-float text-muted-foreground/50" aria-hidden="true" />
         <p className="text-sm text-muted-foreground">{emptyText}</p>
         {onCreateNote && (
           <button
             type="button"
             onClick={onCreateNote}
-            className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:opacity-90"
+            className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground transition-[opacity,scale] hover:opacity-90 active:scale-95"
           >
             <Plus size={14} />
             Nova nota
@@ -181,7 +189,9 @@ export default function NoteEditor({
   const id = note.id
 
   return (
-    <div className="flex h-full w-full min-w-0 flex-1 flex-col overflow-hidden bg-background">
+    // Abrir uma nota: fade no desktop; no celular a nota entra deslizando da direita,
+    // como uma tela empilhada sobre a lista.
+    <div className="flex h-full w-full min-w-0 flex-1 animate-appear flex-col overflow-hidden bg-background max-md:animate-enter-right">
       <NoteTopBar
         title={note.title}
         folders={folders}
@@ -203,9 +213,10 @@ export default function NoteEditor({
 
       <ToolBar editor={editor} />
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto">
         {/* Coluna centralizada (largura confortável de leitura) ou a tela toda. */}
         <div
+          ref={columnRef}
           className={cn(
             'mx-auto w-full px-4 pb-24 md:px-8',
             focusMode ? 'pt-8' : 'pt-5',
@@ -233,5 +244,18 @@ export default function NoteEditor({
         onToggleFocusMode={onToggleFocusMode}
       />
     </div>
+  )
+}
+
+/** Fade curto da coluna do texto ao trocar de nota (o elemento não é recriado). */
+function fadeIn(el: HTMLElement | null) {
+  if (!el || typeof el.animate !== 'function') return
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  el.animate(
+    [
+      { opacity: 0, transform: 'translateY(4px)' },
+      { opacity: 1, transform: 'none' },
+    ],
+    { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
   )
 }

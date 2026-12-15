@@ -20,12 +20,13 @@ import {
 
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from '@/components/ui/menu'
 import { FOLDER_COLORS, folderColorLabel } from '@/features/folders/colors'
+import { staggerRef } from '@/lib/stagger'
 import { cn } from '@/lib/utils'
 import type { NewTaskInput } from '../hooks/useTasks'
 import { byBoardOrder, orderAtEnd, orderBetween, STATUS_META } from '../model'
 import type { ColumnPatch, UpdateTaskVars } from '../query'
 import type { Task, TaskColumn, TaskStatus } from '../types'
-import { ChecklistProgress, columnColor, DueChip, FocusTime, PriorityFlag } from './TaskBits'
+import { ChecklistProgress, columnColor, DueChip, FocusTime, PriorityFlag, TaskTitle } from './TaskBits'
 
 type CardData = { type: 'task-card'; taskId: string; columnId: string; edge: 'top' | 'bottom' }
 type ColumnData = { type: 'task-column'; columnId: string }
@@ -116,7 +117,7 @@ export default function BoardView({
   }
 
   return (
-    <div className="flex h-full snap-x gap-4 overflow-x-auto px-4 pb-4 md:px-6">
+    <div ref={staggerRef} data-entering="" className="stagger flex h-full snap-x gap-4 overflow-x-auto px-4 pb-4 md:px-6">
       {columns.map((column, i) => (
         <BoardColumn
           key={column.id}
@@ -318,7 +319,7 @@ function BoardColumn({
         </Menu>
       </header>
 
-      <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto px-3 pb-3">
+      <div ref={staggerRef} data-entering="" className="stagger flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto px-3 pb-3">
         {tasks.map((task) => (
           <BoardCard
             key={task.id}
@@ -476,7 +477,7 @@ const BoardCard = memo(function BoardCard({
       {edge && (
         <span
           className={cn(
-            'pointer-events-none absolute inset-x-2 z-10 h-0.5 rounded-full bg-primary',
+            'pointer-events-none absolute inset-x-2 z-10 h-0.5 animate-appear rounded-full bg-primary',
             edge === 'top' ? '-top-1.5' : '-bottom-1.5'
           )}
         />
@@ -490,14 +491,14 @@ const BoardCard = memo(function BoardCard({
           if (e.key === 'Enter') onOpen(task.id)
         }}
         className={cn(
-          'group flex cursor-grab flex-col gap-2.5 rounded-xl border border-border bg-card p-3.5 text-left shadow-xs transition-[opacity,border-color,box-shadow]',
-          'hover:border-muted-foreground/35 hover:shadow-sm focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing',
-          dragging && 'opacity-40'
+          'group flex cursor-grab flex-col gap-2.5 rounded-xl border border-border bg-card p-3.5 text-left shadow-xs transition-[opacity,border-color,box-shadow,translate,scale] duration-200',
+          'hover:-translate-y-0.5 hover:border-muted-foreground/35 hover:shadow-md focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing',
+          dragging && 'scale-[0.97] opacity-40'
         )}
       >
         <span className="flex items-start gap-2">
-          <span className={cn('min-w-0 flex-1 text-sm leading-snug break-words', done ? 'text-muted-foreground line-through' : 'text-foreground')}>
-            {task.title}
+          <span className={cn('min-w-0 flex-1 text-sm leading-snug break-words transition-colors duration-200', done ? 'text-muted-foreground' : 'text-foreground')}>
+            <TaskTitle title={task.title} done={done} />
           </span>
           {task.description.trim() && (
             <AlignLeft size={13} className="mt-0.5 shrink-0 text-muted-foreground" aria-label="Tem descrição" />

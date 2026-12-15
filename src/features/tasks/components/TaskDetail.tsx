@@ -8,6 +8,7 @@ import { startFocus } from '@/features/focus/store'
 import type { Note } from '@/features/notes/types'
 import { formatShortDate } from '@/features/notes/utils'
 import { newId } from '@/lib/id'
+import { staggerRef } from '@/lib/stagger'
 import { cn } from '@/lib/utils'
 import { fromDateInputValue, toDate, toDateInputValue } from '../dates'
 import { PRIORITY_META } from '../model'
@@ -328,7 +329,7 @@ function ChecklistEditor({
         <ChecklistProgress checklist={checklist} bar />
       </span>
       {checklist.length > 0 && (
-        <ul className="flex flex-col gap-0.5">
+        <ul ref={staggerRef} data-entering="" className="stagger flex flex-col gap-0.5">
           {checklist.map((item) => (
             <li key={item.id} className="group flex items-center gap-2 rounded-lg px-1.5 py-1 hover:bg-muted/50">
               <GripVertical size={12} className="shrink-0 text-muted-foreground/40" aria-hidden="true" />
@@ -349,7 +350,7 @@ function ChecklistEditor({
                 }}
                 aria-label="Texto do item"
                 className={cn(
-                  'min-w-0 flex-1 bg-transparent text-sm outline-none',
+                  'min-w-0 flex-1 bg-transparent text-sm outline-none transition-colors duration-200',
                   item.done ? 'text-muted-foreground line-through' : 'text-foreground'
                 )}
               />
