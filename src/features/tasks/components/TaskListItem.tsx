@@ -5,7 +5,7 @@ import { AlignLeft, FileText } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import type { Task } from '../types'
-import { DueChip, PriorityFlag, StatusBadge, TaskCheckbox, TaskTitle } from './TaskBits'
+import { DueChip, PriorityFlag, ReminderChip, StatusBadge, TaskCheckbox, TaskTitle } from './TaskBits'
 
 interface TaskListItemProps {
   task: Task
@@ -57,6 +57,7 @@ function TaskListItem({ task, noteTitle, onOpen, onToggleDone, compact = false }
             <StatusBadge status={task.status} />
             {!done && <DueChip task={task} />}
             <PriorityFlag priority={task.priority} withLabel={!compact} />
+            <ReminderChip task={task} />
             {noteTitle !== undefined && task.noteId && (
               <span className="inline-flex max-w-[12rem] items-center gap-1 truncate text-[11px] text-muted-foreground">
                 <FileText size={11} className="shrink-0" />

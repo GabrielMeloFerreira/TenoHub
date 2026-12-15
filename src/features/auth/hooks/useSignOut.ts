@@ -7,6 +7,7 @@ import { clearRecentWrites } from '@/lib/pending-writes'
 import { clearPendingUploads, waitForUploads } from '@/features/images/upload'
 import { saveQueue } from '@/features/notes/sync/save-queue'
 import { clearOfflineShell } from '@/features/pwa/install'
+import { disablePush } from '@/features/reminders/push-client'
 import { clearPersistedCache } from '@/lib/idb-persister'
 import { useUiStore } from '@/stores/ui-store'
 import { signOut } from '../server/actions'
@@ -56,6 +57,8 @@ export function useSignOut() {
     await clearPersistedCache()
     await clearPendingUploads()
     await clearOfflineShell()
+    // Este aparelho para de receber os lembretes desta conta (outra pessoa pode entrar nele).
+    await disablePush().catch(() => undefined)
     try {
       localStorage.removeItem('tenohub-focus')
     } catch {

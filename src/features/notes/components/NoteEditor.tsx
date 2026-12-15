@@ -11,6 +11,7 @@ import type { Tag } from '@/features/tags/types'
 import { deepEqual } from '@/lib/deep-equal'
 import { cn } from '@/lib/utils'
 import { useUiStore, type NoteWidth } from '@/stores/ui-store'
+import { isReminderPending } from '@/features/reminders/model'
 import { editorExtensions } from '../editor-extensions'
 import { exportNoteMarkdown, printNote } from '../export/download'
 import { useHasQueuedSave } from '../hooks/useNotes'
@@ -39,6 +40,7 @@ export interface NoteEditorProps {
   onSetFavorite: (noteId: string, isFavorite: boolean) => void
   onSetPinned: (noteId: string, isPinned: boolean) => void
   onSetShare: (noteId: string, shareToken: string | null) => void
+  onSetReminder: (noteId: string, remindAt: Date | null) => void
   onTrash: (noteId: string) => void
   onAddTag: (noteId: string, name: string) => boolean
   onRemoveTag: (noteId: string, tagId: string) => void
@@ -68,6 +70,7 @@ export default function NoteEditor({
   onSetFavorite,
   onSetPinned,
   onSetShare,
+  onSetReminder,
   onTrash,
   onAddTag,
   onRemoveTag,
@@ -205,6 +208,7 @@ export default function NoteEditor({
         isFavorite={note.isFavorite}
         isPinned={note.isPinned}
         shareToken={note.shareToken}
+        remindAt={isReminderPending(note) ? new Date(note.remindAt!) : null}
         focusMode={focusMode}
         listCollapsed={listCollapsed}
         onToggleList={onToggleList}
@@ -214,6 +218,7 @@ export default function NoteEditor({
         onToggleFavorite={() => onSetFavorite(id, !note.isFavorite)}
         onTogglePinned={() => onSetPinned(id, !note.isPinned)}
         onSetShare={(token) => onSetShare(id, token)}
+        onSetReminder={(date) => onSetReminder(id, date)}
         onTrash={() => onTrash(id)}
         onToggleFocusMode={onToggleFocusMode}
         onExportMarkdown={() => {

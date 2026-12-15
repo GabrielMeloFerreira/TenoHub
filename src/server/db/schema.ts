@@ -59,6 +59,10 @@ export const notes = pgTable(
     // Link público de leitura (/s/<token>). Null = não compartilhada. Gerado no cliente
     // (offline-first), aleatório (128 bits): quem não tem o link não chega à nota.
     shareToken: text('share_token'),
+    // Lembrete: avisar em remindAt. remindedAt = quando o aviso saiu; o lembrete está
+    // pendente enquanto remindAt existe e não foi avisado depois dele (ver reminders/).
+    remindAt: timestamp('remind_at', { withTimezone: true }),
+    remindedAt: timestamp('reminded_at', { withTimezone: true }),
     // Versão do conteúdo, incrementada a cada save. O cliente envia a versão em que a
     // edição se baseou; se o banco estiver em outra, houve edição concorrente (conflito).
     version: integer('version').notNull().default(1),
@@ -75,6 +79,10 @@ export const notes = pgTable(
       .on(t.userId, t.folderId)
       .where(sql`${t.deletedAt} is null`),
     uniqueIndex('notes_share_token_idx').on(t.shareToken),
+    // Busca dos lembretes vencidos (agendador de notificações).
+    index('notes_remind_at_idx')
+      .on(t.remindAt)
+      .where(sql`${t.remindAt} is not null and ${t.deletedAt} is null`),
   ]
 )
 
@@ -148,6 +156,9 @@ export const tasks = pgTable(
     sortOrder: doublePrecision('sort_order').notNull().default(0),
     startAt: timestamp('start_at', { withTimezone: true }),
     dueAt: timestamp('due_at', { withTimezone: true }),
+    // Lembrete, como nas notas.
+    remindAt: timestamp('remind_at', { withTimezone: true }),
+    remindedAt: timestamp('reminded_at', { withTimezone: true }),
     completedAt: timestamp('completed_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -158,6 +169,9 @@ export const tasks = pgTable(
     index('tasks_user_due_idx')
       .on(t.userId, t.dueAt)
       .where(sql`${t.deletedAt} is null`),
+    index('tasks_remind_at_idx')
+      .on(t.remindAt)
+      .where(sql`${t.remindAt} is not null and ${t.deletedAt} is null`),
     check('tasks_status_check', sql`${t.status} in ('todo', 'doing', 'done')`),
     check('tasks_priority_check', sql`${t.priority} between 0 and 4`),
   ]
@@ -194,6 +208,23 @@ export const focusSessions = pgTable(
     index('focus_sessions_user_ended_idx').on(t.userId, t.endedAt),
     check('focus_sessions_minutes_check', sql`${t.minutes} between 1 and 240`),
   ]
+)
+
+/**
+ * Aparelhos que aceitaram notificações (Web Push). Um por navegador/app instalado; o
+ * endpoint é único. Removido quando o serviço de push diz que expirou (404/410).
+ */
+export const pushSubscriptions = pgTable(
+  'push_subscriptions',
+  {
+    id: uuid('id').primaryKey(),
+    userId: uuid('user_id').notNull(),
+    endpoint: text('endpoint').notNull(),
+    p256dh: text('p256dh').notNull(),
+    auth: text('auth').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('push_subscriptions_endpoint_idx').on(t.endpoint), index('push_subscriptions_user_idx').on(t.userId)]
 )
 
 /**

@@ -72,6 +72,12 @@ export function useNotes(initialNotes?: Note[]) {
     [qc]
   )
 
+  /** Data marca o lembrete; null remove. */
+  const setReminder = useCallback(
+    (id: string, remindAt: Date | null) => mutate(qc, mutationKeys.notes.setReminder, { id, remindAt }),
+    [qc]
+  )
+
   const moveNote = useCallback(
     (id: string, folderId: string | null) => mutate(qc, mutationKeys.notes.move, { id, folderId }),
     [qc]
@@ -95,10 +101,11 @@ export function useNotes(initialNotes?: Note[]) {
       setFavorite,
       setPinned,
       setShare,
+      setReminder,
       moveNote,
       trashNote,
     }),
-    [notes, createNote, updateContent, flushNote, setFavorite, setPinned, setShare, moveNote, trashNote]
+    [notes, createNote, updateContent, flushNote, setFavorite, setPinned, setShare, setReminder, moveNote, trashNote]
   )
 }
 

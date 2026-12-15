@@ -42,11 +42,13 @@ export async function updateSession(request: NextRequest) {
     isAuthPage ||
     pathname.startsWith('/auth') ||
     pathname.startsWith('/forgot-password') ||
-    pathname.startsWith('/s/')
+    pathname.startsWith('/s/') ||
+    pathname.startsWith('/api/cron/')
 
   // Rotas de dados respondem 401 em vez de redirecionar: quem chama é o fetch do
   // cliente, que trata o 401 indo para o login.
-  if (!user && pathname.startsWith('/api/')) {
+  // /api/cron/*: chamado pelo agendador, sem sessão (a rota confere o CRON_SECRET).
+  if (!user && pathname.startsWith('/api/') && !pathname.startsWith('/api/cron/')) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
   }
 

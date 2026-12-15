@@ -13,6 +13,7 @@ import AppearanceSettings from '@/features/appearance/components/AppearanceSetti
 import ProCard from '@/features/appearance/components/ProCard'
 import { endPreview } from '@/features/appearance/store'
 import InstallCard from '@/features/pwa/InstallCard'
+import NotificationSettings from '@/features/reminders/components/NotificationSettings'
 import type { PlanInfo } from '@/lib/plan'
 import { staggerRef } from '@/lib/stagger'
 import { toast } from '@/lib/toast'
@@ -100,6 +101,10 @@ export default function SettingsView({ user, plan, onOpenPro, onExportAll }: Set
 
         <Section title="Aparência">
           <AppearanceSettings isPro={plan.tier === 'pro'} />
+        </Section>
+
+        <Section title="Notificações">
+          <NotificationSettings />
         </Section>
 
         <Section title="Aplicativo">

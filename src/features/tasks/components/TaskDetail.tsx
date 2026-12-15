@@ -7,6 +7,8 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/
 import { startFocus } from '@/features/focus/store'
 import type { Note } from '@/features/notes/types'
 import { formatShortDate } from '@/features/notes/utils'
+import ReminderPicker from '@/features/reminders/components/ReminderPicker'
+import { isReminderPending } from '@/features/reminders/model'
 import { newId } from '@/lib/id'
 import { staggerRef } from '@/lib/stagger'
 import { cn } from '@/lib/utils'
@@ -216,6 +218,15 @@ function TaskForm({
               {dateError}
             </p>
           )}
+        </div>
+
+        <div className="flex flex-col gap-2">
+          <span className={fieldLabel}>Lembrete</span>
+          <ReminderPicker
+            variant="field"
+            value={isReminderPending(task) ? toDate(task.remindAt!) : null}
+            onChange={(remindAt) => onUpdate({ remindAt })}
+          />
         </div>
 
         <ChecklistEditor checklist={task.checklist} onChange={(checklist) => onUpdate({ checklist })} />

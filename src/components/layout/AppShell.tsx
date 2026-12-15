@@ -60,6 +60,7 @@ import type { Automation } from '@/features/tasks/automations'
 import type { Task, TaskColumn } from '@/features/tasks/types'
 import TrashView from '@/features/trash/components/TrashView'
 import { exportAllNotes } from '@/features/notes/export/download'
+import { useReminderNotifier } from '@/features/reminders/useReminderNotifier'
 import { mutate } from '@/lib/mutate'
 import type { PlanInfo } from '@/lib/plan'
 import { mutationKeys, queryKeys } from '@/lib/query-keys'
@@ -136,8 +137,18 @@ export default function AppShell({
   // open = barra lateral aberta no desktop (Ctrl/⌘ B alterna; no celular vira gaveta).
   const { isMobile, setOpenMobile, open: sidebarOpen } = useSidebar()
 
-  const { notes, createNote, updateContent, flushNote, setFavorite, setPinned, setShare, moveNote, trashNote } =
-    notesApi
+  const {
+    notes,
+    createNote,
+    updateContent,
+    flushNote,
+    setFavorite,
+    setPinned,
+    setShare,
+    setReminder,
+    moveNote,
+    trashNote,
+  } = notesApi
   const { folders } = foldersApi
   const { tags, noteIdsByTagId, getTagsForNote, addTagToNote } = tagsApi
 
@@ -326,19 +337,66 @@ export default function AppShell({
     [setNoteWidth]
   )
 
-  // Atalhos do ícone do app instalado (manifest): ?tela=tarefas, ?acao=nova-nota…
+  /** Abre uma nota ou tarefa (clique no lembrete, na notificação ou no aviso). */
+  const openReminder = useCallback(
+    ({ kind, id }: { kind: 'note' | 'task'; id: string }) => {
+      if (kind === 'note') {
+        setView('notes')
+        handleOpenNote(id)
+      } else {
+        setView('tasks')
+        useUiStore.getState().setOpenTaskId(id)
+      }
+    },
+    [setView, handleOpenNote]
+  )
+
+  useReminderNotifier({ notes, tasks: tasksApi.tasks, onOpen: openReminder })
+
+  /**
+   * Endereços que abrem algo no app: atalhos do ícone instalado (?tela=tarefas,
+   * ?acao=nova-nota…) e notificações de lembrete (?nota=<id>, ?tarefa=<id>).
+   */
+  const openFromUrl = useCallback(
+    (search: string) => {
+      const params = new URLSearchParams(search)
+      const tela = params.get('tela')
+      const acao = params.get('acao')
+      const nota = params.get('nota')
+      const tarefa = params.get('tarefa')
+      if (tela === 'tarefas') setView('tasks')
+      else if (tela === 'calendario') setView('calendar')
+      else if (tela === 'pro') setView('pro')
+      if (acao === 'nova-nota') handleCreateNote()
+      if (nota) openReminder({ kind: 'note', id: nota })
+      if (tarefa) openReminder({ kind: 'task', id: tarefa })
+      return Boolean(tela || acao || nota || tarefa)
+    },
+    [setView, handleCreateNote, openReminder]
+  )
+
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search)
-    const tela = params.get('tela')
-    const acao = params.get('acao')
-    if (!tela && !acao) return
-    if (tela === 'tarefas') setView('tasks')
-    else if (tela === 'calendario') setView('calendar')
-    else if (tela === 'pro') setView('pro')
-    if (acao === 'nova-nota') handleCreateNote()
-    window.history.replaceState(null, '', '/')
+    if (openFromUrl(window.location.search)) window.history.replaceState(null, '', '/')
     // eslint-disable-next-line react-hooks/exhaustive-deps -- só na abertura
   }, [])
+
+  // Clique numa notificação com o app já aberto: o service worker manda o endereço.
+  useEffect(() => {
+    const open = (url: unknown) => {
+      if (typeof url !== 'string') return
+      openFromUrl(new URL(url, window.location.origin).search)
+    }
+    const onWorkerMessage = (e: MessageEvent) => {
+      if (e.data?.type === 'open-url') open(e.data.url)
+    }
+    const onWindowEvent = (e: Event) => open((e as CustomEvent).detail)
+    navigator.serviceWorker?.addEventListener('message', onWorkerMessage)
+    window.addEventListener('tenohub:open-url', onWindowEvent)
+    return () => {
+      navigator.serviceWorker?.removeEventListener('message', onWorkerMessage)
+      window.removeEventListener('tenohub:open-url', onWindowEvent)
+    }
+  }, [openFromUrl])
 
   // ── Atalhos de teclado ───────────────────────────────────────────────────────
   useEffect(() => {
@@ -509,6 +567,7 @@ export default function AppShell({
       onSetFavorite={setFavorite}
       onSetPinned={setPinned}
       onSetShare={setShare}
+      onSetReminder={setReminder}
       onTrash={handleTrash}
       onAddTag={tagsApi.addTagToNote}
       onRemoveTag={tagsApi.removeTagFromNote}

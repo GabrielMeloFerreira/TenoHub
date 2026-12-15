@@ -6,6 +6,7 @@
  * - Arquivos estáticos com hash (/_next/static) e ícones: cache primeiro.
  * - /api, /auth e Server Actions (POST) nunca passam pelo cache.
  * - O logout apaga o cache da página (ela contém notas do usuário).
+ * - Notificações: lembretes por Web Push e o clique que abre a nota/tarefa.
  */
 const SHELL_CACHE = 'tenohub-shell-v1'
 const STATIC_CACHE = 'tenohub-static-v1'
@@ -85,15 +86,39 @@ self.addEventListener('message', (event) => {
   }
 })
 
-// Clique na notificação (ex.: fim do foco): traz o app para a frente.
+// Lembrete com o app fechado (Web Push, enviado por /api/cron/reminders).
+self.addEventListener('push', (event) => {
+  let data = {}
+  try {
+    data = event.data ? event.data.json() : {}
+  } catch {
+    data = { title: 'Tenohub', body: event.data ? event.data.text() : '' }
+  }
+  event.waitUntil(
+    self.registration.showNotification(data.title || 'Tenohub', {
+      body: data.body || '',
+      tag: data.tag,
+      icon: '/icons/icon-192.png',
+      badge: '/icons/icon-192.png',
+      data: { url: data.url || '/' },
+    })
+  )
+})
+
+// Clique na notificação (fim do foco, lembrete): traz o app para a frente e, se a
+// notificação tem endereço (?nota=…, ?tarefa=…), abre o que ela aponta.
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
+  const url = (event.notification.data && event.notification.data.url) || null
   event.waitUntil(
     (async () => {
       const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
       const client = all.find((c) => 'focus' in c)
-      if (client) return client.focus()
-      return self.clients.openWindow('/')
+      if (client) {
+        if (url) client.postMessage({ type: 'open-url', url })
+        return client.focus()
+      }
+      return self.clients.openWindow(url || '/')
     })()
   )
 })

@@ -34,6 +34,8 @@ export const mutationKeys = {
     updateContent: ['notes', 'updateContent'] as const,
     setFlags: ['notes', 'setFlags'] as const,
     setShare: ['notes', 'setShare'] as const,
+    setReminder: ['notes', 'setReminder'] as const,
+    markReminded: ['notes', 'markReminded'] as const,
     move: ['notes', 'move'] as const,
     trash: ['notes', 'trash'] as const,
     restore: ['notes', 'restore'] as const,
@@ -63,6 +65,7 @@ export const mutationKeys = {
     updateAutomation: ['tasks', 'updateAutomation'] as const,
     deleteAutomation: ['tasks', 'deleteAutomation'] as const,
     logFocus: ['tasks', 'logFocus'] as const,
+    markReminded: ['tasks', 'markReminded'] as const,
   },
   preferences: {
     appearance: ['preferences', 'appearance'] as const,

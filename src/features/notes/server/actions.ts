@@ -17,12 +17,14 @@ import {
   moveNoteSchema,
   noteIdSchema,
   setNoteFlagsSchema,
+  setNoteReminderSchema,
   setNoteShareSchema,
   updateNoteContentSchema,
   type CreateNoteInput,
   type MoveNoteInput,
   type NoteIdInput,
   type SetNoteFlagsInput,
+  type SetNoteReminderInput,
   type SetNoteShareInput,
   type UpdateNoteContentInput,
 } from './schema'
@@ -150,6 +152,24 @@ export async function setNoteShare(input: SetNoteShareInput): Promise<ActionResu
     if (code === '23505') return fail('invalid', 'Não foi possível criar o link. Tente de novo.')
     throw e
   }
+}
+
+/**
+ * Marca (ou remove) o lembrete da nota. Um horário novo volta a valer mesmo que o
+ * anterior já tenha avisado (remindedAt zera). Não mexe na versão nem em updatedAt.
+ */
+export async function setNoteReminder(input: SetNoteReminderInput): Promise<ActionResult> {
+  const user = await requireUser()
+  const parsed = parseInput(setNoteReminderSchema, input)
+  if (!parsed.success) return parsed.failure
+  const { id, remindAt } = parsed.data
+
+  const [row] = await db
+    .update(notes)
+    .set({ remindAt, remindedAt: null })
+    .where(and(eq(notes.id, id), eq(notes.userId, user.id)))
+    .returning({ id: notes.id })
+  return row ? ok() : fail('not_found', NOTE_NOT_FOUND)
 }
 
 export async function moveNote(input: MoveNoteInput): Promise<ActionResult> {

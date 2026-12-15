@@ -20,13 +20,14 @@ import {
 
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from '@/components/ui/menu'
 import { FOLDER_COLORS, folderColorLabel } from '@/features/folders/colors'
+import { isReminderPending } from '@/features/reminders/model'
 import { staggerRef } from '@/lib/stagger'
 import { cn } from '@/lib/utils'
 import type { NewTaskInput } from '../hooks/useTasks'
 import { byBoardOrder, orderAtEnd, orderBetween, STATUS_META } from '../model'
 import type { ColumnPatch, UpdateTaskVars } from '../query'
 import type { Task, TaskColumn, TaskStatus } from '../types'
-import { ChecklistProgress, columnColor, DueChip, FocusTime, PriorityFlag, TaskTitle } from './TaskBits'
+import { ChecklistProgress, columnColor, DueChip, FocusTime, PriorityFlag, ReminderChip, TaskTitle } from './TaskBits'
 
 type CardData = { type: 'task-card'; taskId: string; columnId: string; edge: 'top' | 'bottom' }
 type ColumnData = { type: 'task-column'; columnId: string }
@@ -470,7 +471,12 @@ const BoardCard = memo(function BoardCard({
 
   const done = task.status === 'done'
   const hasMeta =
-    (!done && task.dueAt) || task.priority > 0 || task.checklist.length > 0 || noteTitle !== null || task.focusMinutes > 0
+    (!done && task.dueAt) ||
+    task.priority > 0 ||
+    task.checklist.length > 0 ||
+    noteTitle !== null ||
+    task.focusMinutes > 0 ||
+    (!done && isReminderPending(task))
 
   return (
     <div className="relative">
@@ -509,6 +515,7 @@ const BoardCard = memo(function BoardCard({
           <span className="flex flex-wrap items-center gap-2">
             {!done && <DueChip task={task} />}
             <PriorityFlag priority={task.priority} withLabel />
+            <ReminderChip task={task} />
             <FocusTime minutes={task.focusMinutes} />
             {noteTitle !== null && (
               <span className="inline-flex max-w-full items-center gap-1 truncate text-[11px] text-muted-foreground">

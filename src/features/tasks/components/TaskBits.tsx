@@ -1,8 +1,9 @@
 'use client'
 
 import { useLayoutEffect, useRef } from 'react'
-import { Check, Flag } from 'lucide-react'
+import { BellRing, Check, Flag } from 'lucide-react'
 
+import { formatReminderTime, isReminderPending } from '@/features/reminders/model'
 import { cn } from '@/lib/utils'
 import { formatDue } from '../dates'
 import { isOverdue, priorityMeta, STATUS_META } from '../model'
@@ -173,6 +174,18 @@ export function TaskTitle({ title, done }: { title: string; done: boolean }) {
   return (
     <span className="strike" data-done={done}>
       {title}
+    </span>
+  )
+}
+
+/** Sino com o horário do lembrete pendente (nada se não houver). */
+export function ReminderChip({ task }: { task: Pick<Task, 'remindAt' | 'remindedAt' | 'status'> }) {
+  if (task.status === 'done' || !isReminderPending(task)) return null
+  const label = formatReminderTime(new Date(task.remindAt!))
+  return (
+    <span className="inline-flex items-center gap-1 text-[11px] text-primary" title={`Lembrete: ${label}`}>
+      <BellRing size={11} />
+      {label}
     </span>
   )
 }

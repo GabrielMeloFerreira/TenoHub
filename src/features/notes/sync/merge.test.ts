@@ -15,6 +15,8 @@ function note(id: string, overrides: Partial<Note> = {}): Note {
     isPinned: false,
     isFavorite: false,
     shareToken: null,
+    remindAt: null,
+    remindedAt: null,
     version: 1,
     createdAt: new Date('2026-01-01'),
     updatedAt: new Date('2026-01-01'),

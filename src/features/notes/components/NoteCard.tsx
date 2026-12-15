@@ -2,9 +2,10 @@
 
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { draggable } from '@atlaskit/pragmatic-drag-and-drop/element/adapter'
-import { Pin, Star } from 'lucide-react'
+import { BellRing, Pin, Star } from 'lucide-react'
 
 import { collectImageIds } from '@/features/images/constants'
+import { formatReminderTime, isReminderPending } from '@/features/reminders/model'
 import { cn } from '@/lib/utils'
 import type { Note } from '../types'
 import { formatRelativePast, previewFromDoc } from '../utils'
@@ -70,6 +71,13 @@ function NoteCard({ note, isSelected, onSelect, snippet, draggableCard = true }:
         >
           {note.title || 'Sem título'}
         </span>
+        {isReminderPending(note) && (
+          <BellRing
+            size={12}
+            aria-label={`Lembrete: ${formatReminderTime(new Date(note.remindAt!))}`}
+            className="shrink-0 text-primary"
+          />
+        )}
         {note.isFavorite && (
           <Star size={12} aria-label="Favorita" className="shrink-0 fill-current text-amber-400" />
         )}

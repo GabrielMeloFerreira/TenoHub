@@ -53,5 +53,12 @@ export type CreateNoteInput = z.input<typeof createNoteSchema>
 export type UpdateNoteContentInput = z.input<typeof updateNoteContentSchema>
 export type SetNoteFlagsInput = z.input<typeof setNoteFlagsSchema>
 export type MoveNoteInput = z.input<typeof moveNoteSchema>
+export const setNoteReminderSchema = z.object({
+  id: z.uuid(),
+  /** Quando avisar; null remove o lembrete. */
+  remindAt: z.date().nullable(),
+})
+
 export type NoteIdInput = z.input<typeof noteIdSchema>
+export type SetNoteReminderInput = z.input<typeof setNoteReminderSchema>
 export type SetNoteShareInput = z.input<typeof setNoteShareSchema>

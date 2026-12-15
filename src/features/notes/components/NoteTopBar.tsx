@@ -2,7 +2,6 @@
 
 import {
   ArrowLeft,
-  Bell,
   FileDown,
   Maximize2,
   Minimize2,
@@ -23,6 +22,7 @@ import type { FolderWithCount } from '@/features/folders/types'
 import { cn } from '@/lib/utils'
 import type { NoteWidth } from '@/stores/ui-store'
 import { getStatelessButtonClass } from '../styles'
+import ReminderPicker from '@/features/reminders/components/ReminderPicker'
 import SharePopover from './SharePopover'
 
 interface NoteTopBarProps {
@@ -32,6 +32,8 @@ interface NoteTopBarProps {
   isFavorite: boolean
   isPinned: boolean
   shareToken: string | null
+  /** Lembrete pendente da nota (null = nenhum). */
+  remindAt: Date | null
   focusMode: boolean
   /** Lista de notas recolhida. Sem `onToggleList` (celular, modo foco), não há botão. */
   listCollapsed?: boolean
@@ -42,6 +44,7 @@ interface NoteTopBarProps {
   onToggleFavorite: () => void
   onTogglePinned: () => void
   onSetShare: (shareToken: string | null) => void
+  onSetReminder: (remindAt: Date | null) => void
   onTrash: () => void
   onToggleFocusMode: () => void
   onExportMarkdown: () => void
@@ -58,6 +61,7 @@ export default function NoteTopBar({
   isFavorite,
   isPinned,
   shareToken,
+  remindAt,
   focusMode,
   listCollapsed = false,
   onToggleList,
@@ -67,6 +71,7 @@ export default function NoteTopBar({
   onToggleFavorite,
   onTogglePinned,
   onSetShare,
+  onSetReminder,
   onTrash,
   onToggleFocusMode,
   onExportMarkdown,
@@ -115,15 +120,7 @@ export default function NoteTopBar({
 
       <div className="flex shrink-0 items-center gap-0.5">
         {extra}
-        <button
-          type="button"
-          title="Lembretes (em breve)"
-          aria-label="Lembretes (em breve)"
-          disabled
-          className={cn(getStatelessButtonClass(), 'hidden sm:inline-flex')}
-        >
-          <Bell size={16} />
-        </button>
+        <ReminderPicker value={remindAt} onChange={onSetReminder} />
         <button
           type="button"
           title={isFavorite ? 'Remover dos favoritos' : 'Favoritar'}

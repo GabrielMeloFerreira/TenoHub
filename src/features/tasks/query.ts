@@ -1,5 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query'
 
+import * as reminderActions from '@/features/reminders/server/actions'
 import { unwrap } from '@/lib/action-result'
 import { apiGet } from '@/lib/api'
 import { hasAnyPendingWrites, hasPendingWrites, markWritten, mergeById } from '@/lib/pending-writes'
@@ -21,6 +22,7 @@ export type TaskPatch = {
   dueAt?: Date | null
   noteId?: string | null
   checklist?: ChecklistItem[]
+  remindAt?: Date | null
 }
 export type UpdateTaskVars = { id: string } & TaskPatch
 export type TaskIdVars = { id: string }
@@ -68,6 +70,7 @@ const touched = (id: string) => markWritten('tasks', id)
 /** Aplica um patch como o servidor faria (inclusive completedAt ao concluir/reabrir). */
 export function applyTaskPatch(task: Task, patch: TaskPatch): Task {
   const next: Task = { ...task, ...patch, updatedAt: new Date() }
+  if (patch.remindAt !== undefined) next.remindedAt = null
   if (patch.status && patch.status !== task.status) {
     next.completedAt = patch.status === 'done' ? new Date() : null
   }
@@ -106,6 +109,7 @@ export function registerTaskMutations(qc: QueryClient) {
           dueAt: task.dueAt,
           noteId: task.noteId,
           checklist: task.checklist,
+          remindAt: task.remindAt,
         })
       ),
     onMutate: async (task: CreateTaskVars) => {
@@ -272,6 +276,14 @@ export function registerTaskMutations(qc: QueryClient) {
   })
 
   /* Foco */
+  // Lembrete mostrado sem rede: avisa o servidor depois (o cache local já está marcado).
+  qc.setMutationDefaults(mutationKeys.tasks.markReminded, {
+    mutationFn: async ({ id, remindAt }: { id: string; remindAt: Date }) =>
+      unwrap(await reminderActions.markReminded({ kind: 'task', id, remindAt })),
+    onSettled: (_d, _e, { id }) => touched(id),
+    meta: { handlesErrors: true },
+  })
+
   qc.setMutationDefaults(mutationKeys.tasks.logFocus, {
     mutationFn: async ({ id, taskId, minutes }: LogFocusVars) =>
       unwrap(await taskActions.logFocusSession({ id, taskId, minutes })),

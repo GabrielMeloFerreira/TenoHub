@@ -37,6 +37,7 @@ export const createTaskSchema = z
     dueAt: z.date().nullable().default(null),
     noteId: z.uuid().nullable().default(null),
     checklist: checklistSchema.default([]),
+    remindAt: z.date().nullable().default(null),
   })
   .refine(datesInOrder, DATE_ORDER)
 
@@ -53,6 +54,7 @@ export const updateTaskSchema = z
     dueAt: z.date().nullable().optional(),
     noteId: z.uuid().nullable().optional(),
     checklist: checklistSchema.optional(),
+    remindAt: z.date().nullable().optional(),
   })
   .refine((d) => Object.keys(d).some((k) => k !== 'id' && d[k as keyof typeof d] !== undefined), {
     message: 'Nada para atualizar.',

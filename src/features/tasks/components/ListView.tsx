@@ -9,7 +9,7 @@ import { formatDue, taskGroup, toDate, type TaskGroupKey } from '../dates'
 import type { NewTaskInput } from '../hooks/useTasks'
 import { byBoardOrder, isOverdue, priorityMeta } from '../model'
 import type { Task, TaskColumn } from '../types'
-import { ChecklistProgress, ColumnPill, FocusTime, PriorityFlag, TaskCheckbox, TaskTitle } from './TaskBits'
+import { ChecklistProgress, ColumnPill, FocusTime, PriorityFlag, ReminderChip, TaskCheckbox, TaskTitle } from './TaskBits'
 
 export type ListGroupBy = 'column' | 'due'
 
@@ -187,6 +187,9 @@ function ListRow({
               )}
               <PriorityFlag priority={task.priority} withLabel />
               <ChecklistProgress checklist={task.checklist} />
+            </span>
+            <span className="mt-0.5 empty:hidden">
+              <ReminderChip task={task} />
             </span>
             {noteTitle !== null && (
               <span className="mt-0.5 hidden items-center gap-1 truncate text-[11px] text-muted-foreground md:flex">

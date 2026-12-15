@@ -39,13 +39,16 @@
 - ✨ **Animações discretas**: telas e listas entram em cascata, o check da tarefa dá um "pop" e risca o título, a nota desliza no celular e a troca de tema faz um fade. Tudo desliga com "reduzir movimento" do sistema.
 - 🎨 **Aparência** no estilo do Discord: temas Papel, Escuro, Grafite, Onyx e Sistema, 5 cores de destaque, tamanho do texto e fonte das notas — salvos na conta e aplicados sem piscar. No **Pro**: 6 temas de cor com gradiente e cor de destaque personalizada (quem é grátis experimenta em prévia).
 - 📱 **App instalável (PWA)**: ícone na tela inicial, tela cheia, atalhos no ícone e abre sem internet. 🎯 Modo foco no editor.
+- 🔗 **Compartilhar por link** — link público só de leitura, que você desliga quando quiser.
+- 🔔 **Lembretes** em notas e tarefas, com notificação do sistema (e com o app fechado, via Web Push).
+- 📤 **Exportar** — nota em Markdown ou PDF (imprimir), e todas as notas num .zip com as imagens.
 - 🔐 **Login** com e-mail/senha ou Google, confirmação de e-mail e "esqueci minha senha" (Supabase Auth).
 
 ### 🛣️ Próximos passos
 
-- [ ] Compartilhar nota por link
-- [ ] Lembretes e notificações
-- [ ] Exportar notas (Markdown/PDF)
+- [x] Compartilhar nota por link
+- [x] Lembretes e notificações
+- [x] Exportar notas (Markdown/PDF)
 - [ ] Pagamento do Pro (a tela de assinatura e o plano em `subscriptions` já existem; falta o gateway em `startCheckout`)
 - [ ] Sync incremental (`?since=`) e busca no servidor quando o volume crescer
 
@@ -109,6 +112,35 @@ As imagens ficam no **Supabase Storage**, num bucket privado `note-images`, em `
 Se o `db:migrate` avisar que não tem permissão para configurar o Storage, crie pelo painel: **Storage › New bucket** `note-images` (privado, 10 MB, tipos `image/png, image/jpeg, image/gif, image/webp`) e rode no **SQL Editor** as três `CREATE POLICY` da migration `0007`.
 
 Por que o Supabase Storage: o app já usa o Supabase para login e banco (as mesmas regras de acesso valem para os arquivos) e o plano Pro inclui 100 GB. Se o tráfego de imagens crescer muito, o Cloudflare R2 (sem custo de transferência) é a alternativa; como ambos seguem o padrão S3, a troca fica concentrada em `upload.ts` e `server/storage.ts`.
+
+### Compartilhar por link
+
+No topo da nota, **Compartilhar** cria um link `/s/<token>` que qualquer pessoa abre sem conta, só para ler. O token tem 128 bits aleatórios e nasce no aparelho (dá para compartilhar offline: o link funciona quando sincronizar). **Parar de compartilhar** apaga o token; compartilhar de novo gera outro link. Nota na lixeira deixa de abrir. A página não é indexada (`noindex`).
+
+As imagens do link passam por `/s/<token>/imagens/<id>`, que só serve imagens que estão naquela nota e precisa de `SUPABASE_SERVICE_ROLE_KEY` (Project Settings › API › `service_role`, **só no servidor**). Sem ela o link abre sem as imagens.
+
+### Lembretes e notificações
+
+Notas (sino no topo) e tarefas (painel da tarefa) aceitam um lembrete: atalhos (daqui a 1 hora, hoje às 18h, amanhã às 9h, segunda) ou data e hora. Na hora marcada:
+
+- **Com o app aberto** (em qualquer aba, inclusive em segundo plano): notificação do sistema + aviso na tela com "Abrir". Funciona sem configurar nada.
+- **Com o app fechado** (Web Push): precisa das chaves e de um agendador.
+  1. `npx web-push generate-vapid-keys` e coloque o par em `NEXT_PUBLIC_VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY`, mais `VAPID_SUBJECT` (`mailto:seu@email`) e um `CRON_SECRET` longo.
+  2. Algo precisa chamar `GET /api/cron/reminders` **a cada minuto** com `Authorization: Bearer <CRON_SECRET>`. No Supabase (extensões `pg_cron` e `pg_net` ligadas em Database › Extensions), rode no SQL Editor:
+
+     ```sql
+     select cron.schedule('tenohub-lembretes', '* * * * *', $$
+       select net.http_get(
+         url := 'https://SEU-SITE/api/cron/reminders',
+         headers := jsonb_build_object('Authorization', 'Bearer SEU_CRON_SECRET')
+       );
+     $$);
+     ```
+
+     Também serve o Vercel Cron (no plano Pro; o Hobby só roda uma vez por dia) ou um serviço como o cron-job.org.
+  3. Cada pessoa liga em **Configurações › Notificações › Avisar mesmo com o app fechado** (no iPhone/iPad, só com o app instalado na Tela de Início, iOS 16.4+).
+
+Quem avisa primeiro "pega" o lembrete no banco (`reminded_at`): o mesmo lembrete não chega duas vezes. Sair da conta desliga o push daquele aparelho.
 
 ### Instalar como app (PWA)
 
