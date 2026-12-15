@@ -18,6 +18,7 @@ import { titleFromDoc, withTitleSuffix } from './utils'
 export type CreateNoteVars = Note
 export type UpdateContentVars = { id: string; content: JSONContent }
 export type SetFlagsVars = { id: string; isFavorite?: boolean; isPinned?: boolean }
+export type SetShareVars = { id: string; shareToken: string | null }
 export type MoveNoteVars = { id: string; folderId: string | null }
 export type NoteIdVars = { id: string }
 
@@ -70,6 +71,7 @@ export function buildNote(fields: Partial<Note> & { content: JSONContent }): Not
     wordCount: 0,
     isPinned: false,
     isFavorite: false,
+    shareToken: null,
     version: 1,
     createdAt: now,
     updatedAt: now,
@@ -213,6 +215,22 @@ export function registerNoteMutations(qc: QueryClient) {
       patchNote(qc, id, patch)
     },
     onSettled: (_d, _e, { id }) => markWritten(id),
+  })
+
+  qc.setMutationDefaults(mutationKeys.notes.setShare, {
+    mutationFn: async ({ id, shareToken }: SetShareVars) =>
+      unwrap(await noteActions.setNoteShare({ id, shareToken })),
+    onMutate: async ({ id, shareToken }: SetShareVars) => {
+      await qc.cancelQueries({ queryKey: listKey })
+      const before = getList(qc).find((n) => n.id === id)
+      patchNote(qc, id, { shareToken })
+      return { previous: before?.shareToken ?? null }
+    },
+    onError: (_e, { id }, ctx) => {
+      if (ctx) patchNote(qc, id, { shareToken: ctx.previous })
+    },
+    onSettled: (_d, _e, { id }) => markWritten(id),
+    meta: { errorMessage: 'Não foi possível atualizar o link da nota.' },
   })
 
   qc.setMutationDefaults(mutationKeys.notes.move, {

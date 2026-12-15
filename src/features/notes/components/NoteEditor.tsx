@@ -38,6 +38,7 @@ export interface NoteEditorProps {
   onMove: (noteId: string, folderId: string | null) => void
   onSetFavorite: (noteId: string, isFavorite: boolean) => void
   onSetPinned: (noteId: string, isPinned: boolean) => void
+  onSetShare: (noteId: string, shareToken: string | null) => void
   onTrash: (noteId: string) => void
   onAddTag: (noteId: string, name: string) => boolean
   onRemoveTag: (noteId: string, tagId: string) => void
@@ -66,6 +67,7 @@ export default function NoteEditor({
   onMove,
   onSetFavorite,
   onSetPinned,
+  onSetShare,
   onTrash,
   onAddTag,
   onRemoveTag,
@@ -202,6 +204,7 @@ export default function NoteEditor({
         folderId={note.folderId}
         isFavorite={note.isFavorite}
         isPinned={note.isPinned}
+        shareToken={note.shareToken}
         focusMode={focusMode}
         listCollapsed={listCollapsed}
         onToggleList={onToggleList}
@@ -210,6 +213,7 @@ export default function NoteEditor({
         onMove={(folderId) => onMove(id, folderId)}
         onToggleFavorite={() => onSetFavorite(id, !note.isFavorite)}
         onTogglePinned={() => onSetPinned(id, !note.isPinned)}
+        onSetShare={(token) => onSetShare(id, token)}
         onTrash={() => onTrash(id)}
         onToggleFocusMode={onToggleFocusMode}
         onExportMarkdown={() => {

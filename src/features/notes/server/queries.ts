@@ -38,6 +38,25 @@ export async function getNoteForUser(userId: string, id: string): Promise<Note |
   return note ?? null
 }
 
+/**
+ * Nota compartilhada pelo link (página pública /s/<token>). Sem usuário: quem tem o
+ * token lê. Nota na lixeira deixa de abrir.
+ */
+export async function getSharedNote(token: string) {
+  const [note] = await db
+    .select({
+      userId: notes.userId,
+      title: notes.title,
+      content: notes.content,
+      plainText: notes.plainText,
+      updatedAt: notes.updatedAt,
+    })
+    .from(notes)
+    .where(and(eq(notes.shareToken, token), isNull(notes.deletedAt)))
+    .limit(1)
+  return note ?? null
+}
+
 /** A pasta existe e é do usuário? Usado antes de colocar uma nota nela. */
 export async function folderBelongsTo(userId: string, folderId: string): Promise<boolean> {
   const [row] = await db

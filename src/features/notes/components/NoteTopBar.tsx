@@ -13,7 +13,6 @@ import {
   Pin,
   PinOff,
   Printer,
-  Share2,
   Star,
   Trash2,
 } from 'lucide-react'
@@ -24,6 +23,7 @@ import type { FolderWithCount } from '@/features/folders/types'
 import { cn } from '@/lib/utils'
 import type { NoteWidth } from '@/stores/ui-store'
 import { getStatelessButtonClass } from '../styles'
+import SharePopover from './SharePopover'
 
 interface NoteTopBarProps {
   title: string
@@ -31,6 +31,7 @@ interface NoteTopBarProps {
   folderId: string | null
   isFavorite: boolean
   isPinned: boolean
+  shareToken: string | null
   focusMode: boolean
   /** Lista de notas recolhida. Sem `onToggleList` (celular, modo foco), não há botão. */
   listCollapsed?: boolean
@@ -40,6 +41,7 @@ interface NoteTopBarProps {
   onMove: (folderId: string | null) => void
   onToggleFavorite: () => void
   onTogglePinned: () => void
+  onSetShare: (shareToken: string | null) => void
   onTrash: () => void
   onToggleFocusMode: () => void
   onExportMarkdown: () => void
@@ -55,6 +57,7 @@ export default function NoteTopBar({
   folderId,
   isFavorite,
   isPinned,
+  shareToken,
   focusMode,
   listCollapsed = false,
   onToggleList,
@@ -63,6 +66,7 @@ export default function NoteTopBar({
   onMove,
   onToggleFavorite,
   onTogglePinned,
+  onSetShare,
   onTrash,
   onToggleFocusMode,
   onExportMarkdown,
@@ -176,19 +180,7 @@ export default function NoteTopBar({
           </MenuContent>
         </Menu>
 
-        <button
-          type="button"
-          title="Compartilhar (em breve)"
-          disabled
-          className={cn(
-            'ml-1 hidden items-center gap-1.5 rounded-md border border-border px-2.5 py-1 sm:inline-flex',
-            'text-xs font-medium text-muted-foreground',
-            'opacity-60'
-          )}
-        >
-          <Share2 size={13} />
-          Compartilhar
-        </button>
+        <SharePopover shareToken={shareToken} onChange={onSetShare} />
       </div>
     </header>
   )

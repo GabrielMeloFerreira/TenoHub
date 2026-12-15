@@ -33,6 +33,7 @@ export const mutationKeys = {
     create: ['notes', 'create'] as const,
     updateContent: ['notes', 'updateContent'] as const,
     setFlags: ['notes', 'setFlags'] as const,
+    setShare: ['notes', 'setShare'] as const,
     move: ['notes', 'move'] as const,
     trash: ['notes', 'trash'] as const,
     restore: ['notes', 'restore'] as const,

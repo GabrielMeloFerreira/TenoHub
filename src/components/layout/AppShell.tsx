@@ -136,7 +136,7 @@ export default function AppShell({
   // open = barra lateral aberta no desktop (Ctrl/⌘ B alterna; no celular vira gaveta).
   const { isMobile, setOpenMobile, open: sidebarOpen } = useSidebar()
 
-  const { notes, createNote, updateContent, flushNote, setFavorite, setPinned, moveNote, trashNote } =
+  const { notes, createNote, updateContent, flushNote, setFavorite, setPinned, setShare, moveNote, trashNote } =
     notesApi
   const { folders } = foldersApi
   const { tags, noteIdsByTagId, getTagsForNote, addTagToNote } = tagsApi
@@ -508,6 +508,7 @@ export default function AppShell({
       onMove={moveNote}
       onSetFavorite={setFavorite}
       onSetPinned={setPinned}
+      onSetShare={setShare}
       onTrash={handleTrash}
       onAddTag={tagsApi.addTagToNote}
       onRemoveTag={tagsApi.removeTagFromNote}

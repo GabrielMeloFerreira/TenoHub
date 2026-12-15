@@ -56,6 +56,9 @@ export const notes = pgTable(
     wordCount: integer('word_count').notNull().default(0),
     isPinned: boolean('is_pinned').notNull().default(false),
     isFavorite: boolean('is_favorite').notNull().default(false),
+    // Link público de leitura (/s/<token>). Null = não compartilhada. Gerado no cliente
+    // (offline-first), aleatório (128 bits): quem não tem o link não chega à nota.
+    shareToken: text('share_token'),
     // Versão do conteúdo, incrementada a cada save. O cliente envia a versão em que a
     // edição se baseou; se o banco estiver em outra, houve edição concorrente (conflito).
     version: integer('version').notNull().default(1),
@@ -71,6 +74,7 @@ export const notes = pgTable(
     index('notes_user_folder_idx')
       .on(t.userId, t.folderId)
       .where(sql`${t.deletedAt} is null`),
+    uniqueIndex('notes_share_token_idx').on(t.shareToken),
   ]
 )
 
