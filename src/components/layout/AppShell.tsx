@@ -8,6 +8,7 @@ import {
   ChartGantt,
   Download,
   FilePlus,
+  FolderDown,
   LogOut,
   Moon,
   MoveHorizontal,
@@ -58,6 +59,7 @@ import { useTasks } from '@/features/tasks/hooks/useTasks'
 import type { Automation } from '@/features/tasks/automations'
 import type { Task, TaskColumn } from '@/features/tasks/types'
 import TrashView from '@/features/trash/components/TrashView'
+import { exportAllNotes } from '@/features/notes/export/download'
 import { mutate } from '@/lib/mutate'
 import type { PlanInfo } from '@/lib/plan'
 import { mutationKeys, queryKeys } from '@/lib/query-keys'
@@ -285,6 +287,17 @@ export default function AppShell({
     [setListFilter, closeMobileNav]
   )
 
+  /** Baixa todas as notas (ativas) num .zip com Markdown e imagens. */
+  const handleExportAll = useCallback(
+    () =>
+      exportAllNotes(
+        sortedNotes,
+        (folderId) => (folderId ? (folders.find((f) => f.id === folderId)?.name ?? null) : null),
+        tagNamesOf
+      ),
+    [sortedNotes, folders, tagNamesOf]
+  )
+
   /** Abre a tela do Pro (planos e assinatura). */
   const openPro = useCallback(() => {
     setView('pro')
@@ -411,6 +424,14 @@ export default function AppShell({
       focusSession
         ? { id: 'focus-stop', label: 'Encerrar a sessão de foco', icon: TimerOff, group: 'Foco', run: () => stopFocus(qc) }
         : { id: 'focus-start', label: 'Iniciar foco de 25 min', icon: Timer, group: 'Foco', keywords: 'pomodoro', run: () => startFocus(null, 25) },
+      {
+        id: 'export-all',
+        label: 'Exportar todas as notas (.zip)',
+        icon: FolderDown,
+        group: 'Ações',
+        keywords: 'backup baixar markdown md zip exportar',
+        run: () => void handleExportAll().catch(() => toast('Não foi possível exportar as notas.', { type: 'error' })),
+      },
       { id: 'sign-out', label: 'Sair da conta', icon: LogOut, group: 'Ações', keywords: 'logout', run: () => void signOut() },
     ]
     if (installState === 'available') {
@@ -424,7 +445,7 @@ export default function AppShell({
       })
     }
     return list
-  }, [handleCreateNote, setListFilter, setTaskView, setView, qc, focusSession, signOut, appearanceState.saved.theme, installState, isPro, openPro, noteListCollapsed, noteWidth, toggleNoteList, toggleNoteWidth])
+  }, [handleCreateNote, setListFilter, setTaskView, setView, qc, focusSession, signOut, appearanceState.saved.theme, installState, isPro, openPro, noteListCollapsed, noteWidth, toggleNoteList, toggleNoteWidth, handleExportAll])
 
   const handlePaletteCreateTask = useCallback(
     (text: string) => {
@@ -560,7 +581,7 @@ export default function AppShell({
       )
       break
     case 'settings':
-      content = <SettingsView user={user} plan={plan} onOpenPro={openPro} />
+      content = <SettingsView user={user} plan={plan} onOpenPro={openPro} onExportAll={handleExportAll} />
       break
     case 'pro':
       content = <ProView plan={plan} onTryThemes={() => setView('settings')} />

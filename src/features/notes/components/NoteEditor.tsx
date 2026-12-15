@@ -12,6 +12,7 @@ import { deepEqual } from '@/lib/deep-equal'
 import { cn } from '@/lib/utils'
 import { useUiStore, type NoteWidth } from '@/stores/ui-store'
 import { editorExtensions } from '../editor-extensions'
+import { exportNoteMarkdown, printNote } from '../export/download'
 import { useHasQueuedSave } from '../hooks/useNotes'
 import { noteIdOf } from '../sync/pending'
 import type { Note } from '../types'
@@ -211,6 +212,19 @@ export default function NoteEditor({
         onTogglePinned={() => onSetPinned(id, !note.isPinned)}
         onTrash={() => onTrash(id)}
         onToggleFocusMode={onToggleFocusMode}
+        onExportMarkdown={() => {
+          // Do editor (e não do cache): inclui o que acabou de ser digitado.
+          const doc = editor ? toPlainDoc(editor.getJSON()) : note.content
+          exportNoteMarkdown(doc, {
+            tags: noteTags.map((t) => t.name),
+            folder: folders.find((f) => f.id === note.folderId)?.name ?? null,
+            createdAt: note.createdAt,
+            updatedAt: note.updatedAt,
+          })
+        }}
+        onPrint={() => {
+          if (editor) void printNote(note.title, editor.getHTML())
+        }}
         onBack={onBack}
         extra={topBarExtra}
       />

@@ -1,8 +1,8 @@
 'use client'
 
-import { useActionState, useEffect } from 'react'
+import { useActionState, useEffect, useState } from 'react'
 import Link from 'next/link'
-import { KeyRound, LogOut } from 'lucide-react'
+import { FolderDown, KeyRound, LogOut } from 'lucide-react'
 
 import UserAvatar from '@/components/layout/UserAvatar'
 import { useIsMac } from '@/components/layout/NavSidebar'
@@ -15,12 +15,15 @@ import { endPreview } from '@/features/appearance/store'
 import InstallCard from '@/features/pwa/InstallCard'
 import type { PlanInfo } from '@/lib/plan'
 import { staggerRef } from '@/lib/stagger'
+import { toast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 
 interface SettingsViewProps {
   user: { name: string; email: string; avatarUrl: string | null }
   plan: PlanInfo
   onOpenPro: () => void
+  /** Baixa todas as notas num .zip; devolve quantas foram. */
+  onExportAll: () => Promise<number>
 }
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
@@ -32,7 +35,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   )
 }
 
-export default function SettingsView({ user, plan, onOpenPro }: SettingsViewProps) {
+export default function SettingsView({ user, plan, onOpenPro, onExportAll }: SettingsViewProps) {
   // A prévia de um tema Pro vale só enquanto as configurações estão abertas.
   useEffect(() => endPreview, [])
   const [state, formAction, pending] = useActionState<AuthState, FormData>(updateProfile, null)
@@ -107,6 +110,15 @@ export default function SettingsView({ user, plan, onOpenPro }: SettingsViewProp
           <ProCard plan={plan} onOpenPro={onOpenPro} />
         </Section>
 
+        <Section title="Seus dados">
+          <ExportAllButton onExportAll={onExportAll} />
+          <p className="mt-2 text-xs text-muted-foreground">
+            Um .zip com cada nota em Markdown (com pasta, tags e datas), as pastas do app como
+            pastas e as imagens junto. Abre no Obsidian, no VS Code ou em qualquer editor de
+            texto. Para uma nota só, use o menu ⋯ da nota.
+          </p>
+        </Section>
+
         <Section title="Segurança">
           <Link
             href="/reset-password"
@@ -151,5 +163,30 @@ export default function SettingsView({ user, plan, onOpenPro }: SettingsViewProp
         </Section>
       </div>
     </div>
+  )
+}
+
+function ExportAllButton({ onExportAll }: { onExportAll: () => Promise<number> }) {
+  const [busy, setBusy] = useState(false)
+  return (
+    <button
+      type="button"
+      disabled={busy}
+      onClick={async () => {
+        setBusy(true)
+        try {
+          const count = await onExportAll()
+          toast(count === 1 ? '1 nota exportada' : `${count} notas exportadas`)
+        } catch {
+          toast('Não foi possível exportar as notas.', { type: 'error' })
+        } finally {
+          setBusy(false)
+        }
+      }}
+      className="inline-flex items-center gap-2 rounded-md border border-border px-3 py-2 text-sm text-foreground hover:bg-muted disabled:opacity-60"
+    >
+      <FolderDown size={14} className={busy ? 'animate-pulse' : undefined} />
+      {busy ? 'Preparando o arquivo…' : 'Exportar todas as notas (.zip)'}
+    </button>
   )
 }

@@ -3,6 +3,7 @@
 import {
   ArrowLeft,
   Bell,
+  FileDown,
   Maximize2,
   Minimize2,
   MoreHorizontal,
@@ -11,6 +12,7 @@ import {
   PanelLeftOpen,
   Pin,
   PinOff,
+  Printer,
   Share2,
   Star,
   Trash2,
@@ -40,6 +42,8 @@ interface NoteTopBarProps {
   onTogglePinned: () => void
   onTrash: () => void
   onToggleFocusMode: () => void
+  onExportMarkdown: () => void
+  onPrint: () => void
   onBack?: () => void
   /** Conteúdo extra antes das ações (ex.: tempo do foco no celular). */
   extra?: React.ReactNode
@@ -61,6 +65,8 @@ export default function NoteTopBar({
   onTogglePinned,
   onTrash,
   onToggleFocusMode,
+  onExportMarkdown,
+  onPrint,
   onBack,
   extra,
 }: NoteTopBarProps) {
@@ -152,6 +158,15 @@ export default function NoteTopBar({
             <MenuItem onClick={onToggleFocusMode}>
               {focusMode ? <Minimize2 /> : <Maximize2 />}
               {focusMode ? 'Sair do modo foco' : 'Modo foco'}
+            </MenuItem>
+            <MenuSeparator />
+            <MenuItem onClick={onExportMarkdown}>
+              <FileDown />
+              Baixar em Markdown
+            </MenuItem>
+            <MenuItem onClick={onPrint}>
+              <Printer />
+              Imprimir ou salvar PDF
             </MenuItem>
             <MenuSeparator />
             <MenuItem destructive onClick={onTrash}>
