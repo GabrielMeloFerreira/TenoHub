@@ -69,8 +69,12 @@ export const notes = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
     deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    // Última alteração de QUALQUER campo (trigger no banco, migration 0010). Base do sync
+    // incremental: o cliente pede só o que mudou desde o último cursor.
+    changedAt: timestamp('changed_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
+    index('notes_user_changed_idx').on(t.userId, t.changedAt),
     // Listagem padrão: notas de um usuario, mais recentes primeiro, exceto lixeira.
     index('notes_user_updated_idx')
       .on(t.userId, t.updatedAt.desc())
@@ -163,9 +167,12 @@ export const tasks = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
     deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    // Como em notes: mantido por trigger, base do sync incremental.
+    changedAt: timestamp('changed_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     index('tasks_user_idx').on(t.userId),
+    index('tasks_user_changed_idx').on(t.userId, t.changedAt),
     index('tasks_user_due_idx')
       .on(t.userId, t.dueAt)
       .where(sql`${t.deletedAt} is null`),

@@ -50,7 +50,7 @@
 - [x] Lembretes e notificações
 - [x] Exportar notas (Markdown/PDF)
 - [ ] Pagamento do Pro (a tela de assinatura e o plano em `subscriptions` já existem; falta o gateway em `startCheckout`)
-- [ ] Sync incremental (`?since=`) e busca no servidor quando o volume crescer
+- [x] Sync incremental (`?since=`). A busca continua no aparelho: ele tem todas as notas (offline), então buscar no servidor só valeria se um dia o app passar a carregar as notas aos poucos.
 
 ---
 
@@ -208,6 +208,7 @@ src/
 5. Um refetch nunca sobrescreve o que ainda não sincronizou: notas com escrita pendente ficam com a versão local.
 6. Cada nota tem `version`. O save envia a versão em que se baseou; se outra sessão salvou antes, o servidor responde `conflict`, a versão local vira uma nota "(conflito)" e a original mostra a do servidor.
 7. O logout envia o que falta e apaga o cache local.
+8. **Sync incremental** (notas e tarefas): depois da primeira carga, os refetches pedem só o que mudou (`GET /api/notes?sync=1&since=<cursor>`), inclusive o que foi excluído. `changed_at` é mantido por um trigger no banco (pega toda escrita), o cursor volta 1 minuto por segurança e, se a contagem de registros não bater (ex.: nota apagada de vez com o aparelho offline), ou a cada 30 minutos, recarrega tudo.
 
 ---
 

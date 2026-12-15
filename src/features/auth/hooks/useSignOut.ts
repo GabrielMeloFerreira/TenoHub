@@ -4,6 +4,7 @@ import { useCallback, useState } from 'react'
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 
 import { clearRecentWrites } from '@/lib/pending-writes'
+import { resetSyncCursors } from '@/lib/sync'
 import { clearPendingUploads, waitForUploads } from '@/features/images/upload'
 import { saveQueue } from '@/features/notes/sync/save-queue'
 import { clearOfflineShell } from '@/features/pwa/install'
@@ -66,6 +67,7 @@ export function useSignOut() {
     }
     qc.clear()
     clearRecentWrites()
+    resetSyncCursors()
     useUiStore.getState().reset()
     await signOut()
   }, [qc])

@@ -107,6 +107,7 @@ export function useTasks(initial?: { tasks?: Task[]; columns?: TaskColumn[]; aut
         createdAt: now,
         updatedAt: now,
         deletedAt: null,
+        changedAt: now,
       }
       const { patch, applied } = runAutomations(null, automatable(task), rules, cols)
       task = applyTaskPatch(task, normalizeTaskPatch(task, patch, cols))

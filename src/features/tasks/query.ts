@@ -5,6 +5,7 @@ import { unwrap } from '@/lib/action-result'
 import { apiGet } from '@/lib/api'
 import { hasAnyPendingWrites, hasPendingWrites, markWritten, mergeById } from '@/lib/pending-writes'
 import { mutationKeys, queryKeys } from '@/lib/query-keys'
+import { applyDelta, nextSince, saveCursor, syncUrl, type SyncPage } from '@/lib/sync'
 import type { Automation } from './automations'
 import * as taskActions from './server/actions'
 import type { FocusSession } from './server/queries'
@@ -41,11 +42,24 @@ const getList = (qc: QueryClient) => qc.getQueryData<Task[]>(listKey) ?? []
 const getColumns = (qc: QueryClient) => qc.getQueryData<TaskColumn[]>(columnsKey) ?? []
 const getAutomations = (qc: QueryClient) => qc.getQueryData<Automation[]>(automationsKey) ?? []
 
-/** queryFn das tarefas: junta o servidor com o que ainda não sincronizou. */
+/** queryFn das tarefas: junta o servidor com o que ainda não sincronizou (incremental, como as notas). */
 export async function fetchTasks(qc: QueryClient, signal?: AbortSignal) {
   const startedAt = Date.now()
-  const server = await apiGet<Task[]>('/api/tasks', signal)
-  return mergeById(server, getList(qc), (id) => hasPendingWrites(qc, 'tasks', id, startedAt))
+  const keepLocal = (id: string) => hasPendingWrites(qc, 'tasks', id, startedAt)
+
+  const since = nextSince('tasks')
+  if (since) {
+    const page = await apiGet<SyncPage<Task>>(syncUrl('/api/tasks', since), signal)
+    const merged = applyDelta(getList(qc), page.rows, keepLocal)
+    if (merged.length === page.total || hasAnyPendingWrites(qc, 'tasks', startedAt)) {
+      saveCursor('tasks', page)
+      return merged
+    }
+  }
+
+  const page = await apiGet<SyncPage<Task>>(syncUrl('/api/tasks', null), signal)
+  saveCursor('tasks', page)
+  return mergeById(page.rows, getList(qc), keepLocal)
 }
 
 /** Colunas e automações: listas pequenas; com escrita pendente, mantém o cache. */

@@ -21,6 +21,7 @@ function note(id: string, overrides: Partial<Note> = {}): Note {
     createdAt: new Date('2026-01-01'),
     updatedAt: new Date('2026-01-01'),
     deletedAt: null,
+    changedAt: new Date(0),
     ...overrides,
   }
 }
