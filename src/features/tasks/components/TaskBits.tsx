@@ -4,6 +4,7 @@ import { useLayoutEffect, useRef } from 'react'
 import { BellRing, Check, Flag } from 'lucide-react'
 
 import { formatReminderTime, isReminderPending } from '@/features/reminders/model'
+import { useHydrated } from '@/lib/use-hydrated'
 import { cn } from '@/lib/utils'
 import { formatDue } from '../dates'
 import { isOverdue, priorityMeta, STATUS_META } from '../model'
@@ -180,10 +181,12 @@ export function TaskTitle({ title, done }: { title: string; done: boolean }) {
 
 /** Sino com o horário do lembrete pendente (nada se não houver). */
 export function ReminderChip({ task }: { task: Pick<Task, 'remindAt' | 'remindedAt' | 'status'> }) {
+  // A hora depende do fuso do aparelho: só depois de hidratar (ver useHydrated).
+  const hydrated = useHydrated()
   if (task.status === 'done' || !isReminderPending(task)) return null
-  const label = formatReminderTime(new Date(task.remindAt!))
+  const label = hydrated ? formatReminderTime(new Date(task.remindAt!)) : ''
   return (
-    <span className="inline-flex items-center gap-1 text-[11px] text-primary" title={`Lembrete: ${label}`}>
+    <span className="inline-flex items-center gap-1 text-[11px] text-primary" title={label ? `Lembrete: ${label}` : 'Lembrete'}>
       <BellRing size={11} />
       {label}
     </span>

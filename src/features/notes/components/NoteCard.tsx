@@ -6,6 +6,7 @@ import { BellRing, Pin, Star } from 'lucide-react'
 
 import { collectImageIds } from '@/features/images/constants'
 import { formatReminderTime, isReminderPending } from '@/features/reminders/model'
+import { useHydrated } from '@/lib/use-hydrated'
 import { cn } from '@/lib/utils'
 import type { Note } from '../types'
 import { formatRelativePast, previewFromDoc } from '../utils'
@@ -17,14 +18,17 @@ interface NoteCardProps {
   /** Trecho alternativo (ex.: resultado de busca com o termo destacado). */
   snippet?: React.ReactNode
   draggableCard?: boolean
+  /** `tile`: cartão da grade de 2 colunas (mais texto, altura uniforme). */
+  variant?: 'row' | 'tile'
 }
 
 /**
  * Card da lista. `memo`: ao digitar, só o card da nota editada re-renderiza — as outras
  * notas mantêm a mesma referência no cache.
  */
-function NoteCard({ note, isSelected, onSelect, snippet, draggableCard = true }: NoteCardProps) {
+function NoteCard({ note, isSelected, onSelect, snippet, draggableCard = true, variant = 'row' }: NoteCardProps) {
   const ref = useRef<HTMLButtonElement | null>(null)
+  const hydrated = useHydrated()
   const [dragging, setDragging] = useState(false)
 
   useEffect(() => {
@@ -55,6 +59,7 @@ function NoteCard({ note, isSelected, onSelect, snippet, draggableCard = true }:
       aria-current={isSelected ? 'true' : undefined}
       className={cn(
         'flex w-full flex-col gap-1 rounded-[10px] border border-transparent bg-card p-3 text-left transition-[background-color,border-color,opacity,scale] duration-200 hover:bg-muted active:scale-[0.99]',
+        variant === 'tile' && 'h-full min-h-32 justify-between',
         isSelected && 'border-primary bg-muted',
         dragging && 'scale-[0.98] opacity-50'
       )}
@@ -74,7 +79,7 @@ function NoteCard({ note, isSelected, onSelect, snippet, draggableCard = true }:
         {isReminderPending(note) && (
           <BellRing
             size={12}
-            aria-label={`Lembrete: ${formatReminderTime(new Date(note.remindAt!))}`}
+            aria-label={hydrated ? `Lembrete: ${formatReminderTime(new Date(note.remindAt!))}` : 'Lembrete'}
             className="shrink-0 text-primary"
           />
         )}
@@ -82,7 +87,7 @@ function NoteCard({ note, isSelected, onSelect, snippet, draggableCard = true }:
           <Star size={12} aria-label="Favorita" className="shrink-0 fill-current text-amber-400" />
         )}
       </span>
-      <span className="line-clamp-2 text-xs text-muted-foreground">
+      <span className={cn('text-xs text-muted-foreground', variant === 'tile' ? 'line-clamp-4 flex-1' : 'line-clamp-2')}>
         {snippet ?? (preview || 'Nota vazia')}
       </span>
       <span className="text-[11px] text-muted-foreground/70">{formatRelativePast(note.updatedAt)}</span>

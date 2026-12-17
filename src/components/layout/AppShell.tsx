@@ -10,9 +10,11 @@ import {
   FilePlus,
   FolderDown,
   LogOut,
+  MessageSquareHeart,
   Moon,
   MoveHorizontal,
   NotebookText,
+  PanelLeft,
   PanelLeftClose,
   PanelLeftOpen,
   Settings,
@@ -65,8 +67,16 @@ import { mutate } from '@/lib/mutate'
 import type { BillingInfo, PlanInfo } from '@/lib/plan'
 import { mutationKeys, queryKeys } from '@/lib/query-keys'
 import { toast } from '@/lib/toast'
-import { readStoredNoteLayout, readStoredTaskView, useUiStore, type ListFilter, type View } from '@/stores/ui-store'
+import {
+  PANEL_WIDTHS,
+  readStoredNoteLayout,
+  readStoredTaskView,
+  useUiStore,
+  type ListFilter,
+  type View,
+} from '@/stores/ui-store'
 import NavSidebar from './NavSidebar'
+import ResizeHandle from './ResizeHandle'
 
 export type AppUser = { name: string; email: string; avatarUrl: string | null }
 
@@ -137,7 +147,11 @@ export default function AppShell({
   const setNoteWidth = useUiStore((s) => s.setNoteWidth)
 
   // open = barra lateral aberta no desktop (Ctrl/⌘ B alterna; no celular vira gaveta).
-  const { isMobile, setOpenMobile, open: sidebarOpen } = useSidebar()
+  const { isMobile, setOpenMobile, open: sidebarOpen, setOpen: setSidebarOpen } = useSidebar()
+  const sidebarWidth = useUiStore((s) => s.sidebarWidth)
+  const setSidebarWidth = useUiStore((s) => s.setSidebarWidth)
+  const noteListWidth = useUiStore((s) => s.noteListWidth)
+  const setNoteListWidth = useUiStore((s) => s.setNoteListWidth)
 
   const {
     notes,
@@ -306,9 +320,10 @@ export default function AppShell({
       exportAllNotes(
         sortedNotes,
         (folderId) => (folderId ? (folders.find((f) => f.id === folderId)?.name ?? null) : null),
-        tagNamesOf
+        tagNamesOf,
+        { list: tasksApi.tasks, columns: tasksApi.columns }
       ),
-    [sortedNotes, folders, tagNamesOf]
+    [sortedNotes, folders, tagNamesOf, tasksApi.tasks, tasksApi.columns]
   )
 
   /** Abre a tela do Pro (planos e assinatura). */
@@ -459,6 +474,7 @@ export default function AppShell({
       { id: 'go-calendar', label: 'Calendário', icon: Calendar, group: 'Ir para', run: () => setView('calendar') },
       { id: 'go-trash', label: 'Lixeira', icon: Trash2, group: 'Ir para', run: () => setView('trash') },
       { id: 'go-settings', label: 'Configurações', icon: Settings, group: 'Ir para', keywords: 'tema aparência conta', run: () => setView('settings') },
+      { id: 'feedback', label: 'Enviar feedback', icon: MessageSquareHeart, group: 'Ações', keywords: 'sugestão bug problema ideia contato suporte', run: () => useUiStore.getState().openSettings('feedback') },
       { id: 'go-pro', label: isPro ? 'Meu plano Pro' : 'Assinar o Tenohub Pro', icon: Sparkles, group: 'Ir para', keywords: 'pro plano assinatura pagamento upgrade premium', run: openPro },
       {
         id: 'toggle-theme',
@@ -589,22 +605,40 @@ export default function AppShell({
     />
   )
 
+  // Alça da lista de notas/busca. Arrastar bem para a esquerda recolhe a lista, mas só com
+  // uma nota aberta (sem nota, a lista é o que há para ver).
+  const listHandle = (
+    <ResizeHandle
+      label="Largura da lista de notas"
+      width={noteListWidth}
+      min={PANEL_WIDTHS.noteList.min}
+      max={PANEL_WIDTHS.noteList.max}
+      initial={PANEL_WIDTHS.noteList.initial}
+      onResize={setNoteListWidth}
+      onCollapse={selectedNote ? () => setNoteListCollapsed(true) : undefined}
+    />
+  )
+
   let content: React.ReactNode
   switch (view) {
     case 'search':
       content = (
         <>
           {!listHidden && (
-            <SearchPanel
-              notes={sortedNotes}
-              query={searchQuery}
-              selectedId={selectedNoteId}
-              tagNamesOf={tagNamesOf}
-              onQueryChange={setSearchQuery}
-              onSelectNote={handleSelectNote}
-              onClose={() => setView('notes')}
-              className={selectedNote ? 'hidden md:flex' : undefined}
-            />
+            <>
+              <SearchPanel
+                notes={sortedNotes}
+                query={searchQuery}
+                selectedId={selectedNoteId}
+                tagNamesOf={tagNamesOf}
+                onQueryChange={setSearchQuery}
+                onSelectNote={handleSelectNote}
+                onClose={() => setView('notes')}
+                className={selectedNote ? 'hidden md:flex' : undefined}
+                width={noteListWidth}
+              />
+              {listHandle}
+            </>
           )}
           {editor}
         </>
@@ -667,15 +701,19 @@ export default function AppShell({
       content = (
         <>
           {!listHidden && (
-            <NoteList
-              title={listTitle}
-              notes={visibleNotes}
-              selectedId={selectedNoteId}
-              emptyText={emptyText}
-              onSelectNote={handleSelectNote}
-              onCreateNote={handleCreateNote}
-              className={selectedNote ? 'hidden md:flex' : undefined}
-            />
+            <>
+              <NoteList
+                title={listTitle}
+                notes={visibleNotes}
+                selectedId={selectedNoteId}
+                emptyText={emptyText}
+                onSelectNote={handleSelectNote}
+                onCreateNote={handleCreateNote}
+                className={selectedNote ? 'hidden md:flex' : undefined}
+                width={noteListWidth}
+              />
+              {listHandle}
+            </>
           )}
           {editor}
         </>
@@ -689,8 +727,21 @@ export default function AppShell({
     <>
       <PreviewBanner onSeePro={openPro} />
       {palette}
+      {/* Barra lateral fechada (arrastada até sumir ou Ctrl/⌘ B): um trilho fino para reabrir. */}
+      {!inFocus && !isMobile && !sidebarOpen && (
+        <button
+          type="button"
+          onClick={() => setSidebarOpen(true)}
+          title="Mostrar a barra lateral (Ctrl/⌘ B)"
+          aria-label="Mostrar a barra lateral"
+          className="group flex w-3 shrink-0 animate-appear items-start justify-center border-r border-border bg-sidebar pt-3 transition-[width,background-color] duration-200 hover:w-9 hover:bg-sidebar-accent"
+        >
+          <PanelLeft size={16} className="text-muted-foreground opacity-0 transition-opacity duration-200 group-hover:opacity-100" />
+        </button>
+      )}
       {!inFocus && (isMobile || sidebarOpen) && (
         <NavSidebar
+          width={isMobile ? undefined : sidebarWidth}
           view={view}
           listFilter={listFilter}
           user={user}
@@ -728,6 +779,17 @@ export default function AppShell({
           }
         />
       )}
+      {!inFocus && !isMobile && sidebarOpen && (
+        <ResizeHandle
+          label="Largura da barra lateral"
+          width={sidebarWidth}
+          min={PANEL_WIDTHS.sidebar.min}
+          max={PANEL_WIDTHS.sidebar.max}
+          initial={PANEL_WIDTHS.sidebar.initial}
+          onResize={setSidebarWidth}
+          onCollapse={() => setSidebarOpen(false)}
+        />
+      )}
 
       <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
         {/* Celular com nota aberta: a barra da nota (com o "voltar") já é o cabeçalho;
@@ -745,7 +807,7 @@ export default function AppShell({
             o editor não ser recriado ao alternar entre elas. */}
         <div
           key={view === 'search' ? 'notes' : view}
-          className="relative flex min-h-0 min-w-0 flex-1 animate-appear overflow-hidden"
+          className="relative flex min-h-0 min-w-0 flex-1 animate-view-in overflow-hidden"
         >
           {content}
         </div>

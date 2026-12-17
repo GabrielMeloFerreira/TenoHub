@@ -4,7 +4,7 @@ import type { NoticeData } from '@/features/auth/components/form'
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ registered?: string; reset?: string; error?: string }>
+  searchParams: Promise<{ registered?: string; reset?: string; error?: string; conta?: string }>
 }) {
   const sp = await searchParams
 
@@ -20,7 +20,9 @@ export default async function LoginPage({
           ? { type: 'success', text: 'Senha alterada com sucesso! Faça login com a nova senha.' }
           : sp.error
             ? { type: 'error', text: 'Não foi possível autenticar. Tente novamente.' }
-            : null
+            : sp.conta === 'excluida'
+              ? { type: 'success', text: 'Sua conta e todos os seus dados foram excluídos. Obrigado por ter usado o Tenohub.' }
+              : null
 
   return <AuthForm mode="login" notice={notice} />
 }

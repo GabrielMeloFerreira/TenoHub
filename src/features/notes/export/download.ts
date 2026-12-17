@@ -3,6 +3,8 @@
 import type { JSONContent } from '@tiptap/react'
 
 import { imageIdFromSrc } from '@/features/images/constants'
+import { tasksToCsv } from '@/features/tasks/export'
+import type { Task, TaskColumn } from '@/features/tasks/types'
 import type { Note } from '../types'
 import { titleFromDoc } from '../utils'
 import { fileNameFor, noteToMarkdown, safeFileBase } from './markdown'
@@ -184,7 +186,9 @@ function dateStamp(date = new Date()) {
 export async function exportAllNotes(
   notes: Note[],
   folderNameOf: (folderId: string | null) => string | null,
-  tagNamesOf: (noteId: string) => string[]
+  tagNamesOf: (noteId: string) => string[],
+  /** Tarefas vão junto numa planilha (tarefas.csv). */
+  tasks?: { list: Task[]; columns: TaskColumn[] }
 ): Promise<number> {
   const { zipSync, strToU8 } = await import('fflate')
 
@@ -235,6 +239,10 @@ export async function exportAllNotes(
     files[`${dir}${name}`] = strToU8(markdown)
   }
   for (const file of images.values()) files[`imagens/${file.name}`] = file.data
+  if (tasks?.list.length) {
+    const titleOf = new Map(notes.map((n) => [n.id, titleFromDoc(n.content) || 'Sem título']))
+    files['tarefas.csv'] = strToU8(tasksToCsv(tasks.list, tasks.columns, (id) => titleOf.get(id) ?? null))
+  }
 
   const zip = zipSync(files, { level: 6 })
   downloadFile(`Tenohub ${dateStamp()}.zip`, zip, 'application/zip')
