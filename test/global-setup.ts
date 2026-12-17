@@ -23,6 +23,15 @@ export default async function setup() {
       create or replace function auth.uid() returns uuid language sql stable as $$
         select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
       $$;
+      -- Como no Supabase: papéis da API REST e acesso padrão a tudo que for criado no
+      -- public (a migration 0012 revoga; o teste de segurança confere).
+      do $roles$ begin
+        if not exists (select 1 from pg_roles where rolname = 'anon') then create role anon nologin; end if;
+        if not exists (select 1 from pg_roles where rolname = 'authenticated') then create role authenticated nologin; end if;
+      end $roles$;
+      grant usage on schema public to anon, authenticated;
+      alter default privileges in schema public grant all on tables to anon, authenticated;
+      alter default privileges in schema public grant all on sequences to anon, authenticated;
     `)
     await migrate(drizzle(sql), {
       migrationsFolder: path.resolve(import.meta.dirname, '../src/server/db/migrations'),

@@ -12,7 +12,7 @@ export default async function LoginPage({
     sp.registered === 'confirm'
       ? {
           type: 'success',
-          text: 'Conta criada! Enviamos um link para o seu e-mail: confirme o endereço e depois faça login.',
+          text: 'Pronto! Se este e-mail ainda não tinha conta, enviamos um link para confirmar: abra-o e depois faça login. Se você já tinha conta, é só entrar (ou usar "Esqueci minha senha").',
         }
       : sp.registered
         ? { type: 'success', text: 'Conta criada com sucesso! Faça login para continuar.' }

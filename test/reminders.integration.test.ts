@@ -113,28 +113,64 @@ describe.skipIf(!hasTestDb)('lembretes (integração)', () => {
 
   it('envio: só para os aparelhos do dono; aparelho expirado (410) sai da tabela', async () => {
     signInAs(ALICE)
-    await savePushSubscription({ endpoint: 'https://push.example/alice-1', keys: { p256dh: 'p', auth: 'a' } })
-    await savePushSubscription({ endpoint: 'https://push.example/alice-old', keys: { p256dh: 'p', auth: 'a' } })
+    await savePushSubscription({ endpoint: 'https://fcm.googleapis.com/fcm/send/alice-1', keys: { p256dh: 'p', auth: 'a' } })
+    await savePushSubscription({ endpoint: 'https://fcm.googleapis.com/fcm/send/alice-old', keys: { p256dh: 'p', auth: 'a' } })
     signInAs(BOB)
-    await savePushSubscription({ endpoint: 'https://push.example/bob', keys: { p256dh: 'p', auth: 'a' } })
-    sent.fail.set('https://push.example/alice-old', 410)
+    await savePushSubscription({ endpoint: 'https://fcm.googleapis.com/fcm/send/bob', keys: { p256dh: 'p', auth: 'a' } })
+    sent.fail.set('https://fcm.googleapis.com/fcm/send/alice-old', 410)
 
     await noteWithReminder(ALICE, ago(1))
     const result = await sendDueReminders()
     expect(result).toEqual({ reminders: 1, sent: 1, removed: 1 })
-    expect(sent.calls.map((c) => c.endpoint)).toEqual(['https://push.example/alice-1'])
+    expect(sent.calls.map((c) => c.endpoint)).toEqual(['https://fcm.googleapis.com/fcm/send/alice-1'])
     expect(JSON.parse(sent.calls[0].payload)).toMatchObject({ title: 'Lembrete: Ligar para o banco' })
     const left = await db.select({ endpoint: pushSubscriptions.endpoint }).from(pushSubscriptions)
-    expect(left.map((r) => r.endpoint).sort()).toEqual(['https://push.example/alice-1', 'https://push.example/bob'])
+    expect(left.map((r) => r.endpoint).sort()).toEqual(['https://fcm.googleapis.com/fcm/send/alice-1', 'https://fcm.googleapis.com/fcm/send/bob'])
   })
 
-  it('inscrição: endpoint só https; apagar só o próprio', async () => {
+  it('inscrição: só serviços de push reais (sem SSRF); apagar só o próprio', async () => {
     signInAs(ALICE)
     expect(await savePushSubscription({ endpoint: 'http://inseguro', keys: { p256dh: 'p', auth: 'a' } })).toMatchObject({ ok: false })
-    await savePushSubscription({ endpoint: 'https://push.example/x', keys: { p256dh: 'p', auth: 'a' } })
+    expect(await savePushSubscription({ endpoint: 'https://vitima.example/x', keys: { p256dh: 'p', auth: 'a' } })).toMatchObject({ ok: false })
+    expect(await savePushSubscription({ endpoint: 'https://10.0.0.1/x', keys: { p256dh: 'p', auth: 'a' } })).toMatchObject({ ok: false })
+    await savePushSubscription({ endpoint: 'https://fcm.googleapis.com/fcm/send/x', keys: { p256dh: 'p', auth: 'a' } })
     signInAs(BOB)
-    await deletePushSubscription({ endpoint: 'https://push.example/x' })
+    await deletePushSubscription({ endpoint: 'https://fcm.googleapis.com/fcm/send/x' })
     expect(await db.select().from(pushSubscriptions)).toHaveLength(1)
+  })
+
+  it('quem sabe o endpoint de outra pessoa não toma o aparelho dela', async () => {
+    signInAs(ALICE)
+    await savePushSubscription({ endpoint: 'https://fcm.googleapis.com/fcm/send/da-alice', keys: { p256dh: 'p', auth: 'a' } })
+    signInAs(BOB)
+    expect(await savePushSubscription({ endpoint: 'https://fcm.googleapis.com/fcm/send/da-alice', keys: { p256dh: 'bob', auth: 'bob' } })).toEqual({ ok: true })
+    const [row] = await db.select().from(pushSubscriptions)
+    expect(row).toMatchObject({ userId: ALICE, p256dh: 'p', auth: 'a' })
+  })
+
+  it('no máximo 10 aparelhos por pessoa: os mais antigos saem', async () => {
+    signInAs(ALICE)
+    for (let i = 0; i < 13; i++) {
+      await savePushSubscription({ endpoint: `https://fcm.googleapis.com/fcm/send/${i}`, keys: { p256dh: 'p', auth: 'a' } })
+    }
+    const left = await db.select({ endpoint: pushSubscriptions.endpoint }).from(pushSubscriptions)
+    expect(left).toHaveLength(10)
+    expect(left.map((r) => r.endpoint)).toContain('https://fcm.googleapis.com/fcm/send/12')
+    expect(left.map((r) => r.endpoint)).not.toContain('https://fcm.googleapis.com/fcm/send/0')
+  })
+
+  it('agendador pega no máximo um lote por vez (o resto fica para o minuto seguinte)', async () => {
+    signInAs(ALICE)
+    const values = Array.from({ length: 520 }, (_, i) => ({
+      id: newId(),
+      userId: ALICE,
+      title: `N${i}`,
+      content: docFromTitleAndText(`N${i}`, ''),
+      remindAt: ago(1),
+    }))
+    await db.insert(notes).values(values)
+    expect(await claimDueReminders()).toHaveLength(500)
+    expect(await claimDueReminders()).toHaveLength(20)
   })
 
   it('rota do agendador: sem segredo 503, segredo errado 401, certo envia', async () => {
