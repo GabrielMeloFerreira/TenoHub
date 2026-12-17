@@ -207,6 +207,9 @@ src/
 - **Leituras**: rotas `GET /api/*` (Route Handlers), em paralelo e com `superjson` para manter `Date`.
 - **Escritas**: Server Actions. Toda action chama `requireUser()` e filtra por `user_id` — o id vem do cliente e nunca é confiável sozinho. Erros esperados voltam como valor (`ActionResult`: `invalid`, `not_found`, `conflict`), não como exceção.
 - **RLS** fica ligado como segunda barreira para qualquer acesso pelo SDK do Supabase.
+- **API REST do Supabase fechada** (migration 0012): a chave anônima é pública, então os papéis `anon`/`authenticated` não têm acesso a nenhuma tabela do app (nem às criadas depois). O Supabase é usado só para login e Storage; os dados passam sempre pelo servidor. Para conferir no SQL Editor: `select * from information_schema.role_table_grants where table_schema = 'public' and grantee in ('anon', 'authenticated');` deve voltar vazio.
+- **Cabeçalhos de segurança** em todas as respostas (`next.config.ts`): sem iframe de terceiros, `nosniff`, `Referrer-Policy` e HSTS.
+- **Limites**: até 1000 imagens por usuário (política do Storage), até 10 aparelhos com notificação por pessoa e notificações só para os serviços de push dos navegadores.
 
 ### Sincronização
 

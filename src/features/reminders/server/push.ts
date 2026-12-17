@@ -1,11 +1,12 @@
 import 'server-only'
 
-import { and, inArray, isNotNull, isNull, lte, ne, or, sql } from 'drizzle-orm'
+import { and, inArray, isNotNull, isNull, lte, ne, or, sql, type SQL } from 'drizzle-orm'
 import webpush from 'web-push'
 
 import { db } from '@/server/db'
 import { notes, pushSubscriptions, tasks } from '@/server/db/schema'
 import { noteReminderText, reminderUrl, taskReminderText, type ReminderKind } from '../model'
+import { isPushEndpoint } from '../push-hosts'
 
 /*
  * Notificações com o app fechado (Web Push). Um agendador externo chama
@@ -33,31 +34,46 @@ function configure() {
 
 export type PushPayload = { title: string; body: string; url: string; tag: string }
 
+/** Lembretes por tabela a cada execução (o resto fica para o minuto seguinte). */
+const CLAIM_BATCH = 500
+/** Envios simultâneos e tempo máximo de cada um: um serviço lento não trava os outros. */
+const SEND_CONCURRENCY = 20
+const SEND_TIMEOUT_MS = 10_000
+
 type Claimed = { kind: ReminderKind; userId: string; payload: PushPayload }
 
 const notReminded = (remindedAt: typeof notes.remindedAt | typeof tasks.remindedAt, remindAt: typeof notes.remindAt | typeof tasks.remindAt) =>
   or(isNull(remindedAt), sql`${remindedAt} < ${remindAt}`)
 
-/** Marca como avisados (atomicamente) os lembretes vencidos e devolve o que enviar. */
+/**
+ * Marca como avisados (atomicamente) os lembretes vencidos e devolve o que enviar.
+ * No máximo CLAIM_BATCH por tabela; a condição repetida no UPDATE impede que duas
+ * execuções simultâneas peguem o mesmo lembrete.
+ */
 export async function claimDueReminders(now = new Date()): Promise<Claimed[]> {
+  const noteDue: SQL = and(
+    isNotNull(notes.remindAt),
+    lte(notes.remindAt, now),
+    isNull(notes.deletedAt),
+    notReminded(notes.remindedAt, notes.remindAt)
+  )!
   const dueNotes = await db
     .update(notes)
     .set({ remindedAt: now })
-    .where(and(isNotNull(notes.remindAt), lte(notes.remindAt, now), isNull(notes.deletedAt), notReminded(notes.remindedAt, notes.remindAt)))
+    .where(and(noteDue, inArray(notes.id, db.select({ id: notes.id }).from(notes).where(noteDue).limit(CLAIM_BATCH))))
     .returning({ id: notes.id, userId: notes.userId, title: notes.title, plainText: notes.plainText })
 
+  const taskDue: SQL = and(
+    isNotNull(tasks.remindAt),
+    lte(tasks.remindAt, now),
+    isNull(tasks.deletedAt),
+    ne(tasks.status, 'done'),
+    notReminded(tasks.remindedAt, tasks.remindAt)
+  )!
   const dueTasks = await db
     .update(tasks)
     .set({ remindedAt: now })
-    .where(
-      and(
-        isNotNull(tasks.remindAt),
-        lte(tasks.remindAt, now),
-        isNull(tasks.deletedAt),
-        ne(tasks.status, 'done'),
-        notReminded(tasks.remindedAt, tasks.remindAt)
-      )
-    )
+    .where(and(taskDue, inArray(tasks.id, db.select({ id: tasks.id }).from(tasks).where(taskDue).limit(CLAIM_BATCH))))
     .returning({ id: tasks.id, userId: tasks.userId, title: tasks.title, dueAt: tasks.dueAt })
 
   return [
@@ -85,30 +101,36 @@ export async function sendDueReminders(now = new Date()) {
   if (claimed.length === 0) return { reminders: 0, sent: 0, removed: 0 }
 
   const userIds = [...new Set(claimed.map((c) => c.userId))]
-  const subs = await db.select().from(pushSubscriptions).where(inArray(pushSubscriptions.userId, userIds))
+  // Só endpoints de serviços de push reais (defesa extra além da validação ao salvar).
+  const subs = (await db.select().from(pushSubscriptions).where(inArray(pushSubscriptions.userId, userIds))).filter(
+    (s) => isPushEndpoint(s.endpoint)
+  )
+
+  const jobs = claimed.flatMap((reminder) =>
+    subs.filter((s) => s.userId === reminder.userId).map((sub) => ({ reminder, sub }))
+  )
 
   let sent = 0
   const gone: string[] = []
-  await Promise.all(
-    claimed.flatMap((reminder) =>
-      subs
-        .filter((s) => s.userId === reminder.userId)
-        .map(async (sub) => {
-          try {
-            await webpush.sendNotification(
-              { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
-              JSON.stringify(reminder.payload),
-              { TTL: 60 * 60, urgency: 'high' }
-            )
-            sent++
-          } catch (e) {
-            const status = (e as { statusCode?: number }).statusCode
-            if (status === 404 || status === 410) gone.push(sub.endpoint)
-            else console.error('[push] falha ao enviar:', status ?? e)
-          }
-        })
-    )
-  )
+  let next = 0
+  async function worker() {
+    while (next < jobs.length) {
+      const { reminder, sub } = jobs[next++]
+      try {
+        await webpush.sendNotification(
+          { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
+          JSON.stringify(reminder.payload),
+          { TTL: 60 * 60, urgency: 'high', timeout: SEND_TIMEOUT_MS }
+        )
+        sent++
+      } catch (e) {
+        const status = (e as { statusCode?: number }).statusCode
+        if (status === 404 || status === 410) gone.push(sub.endpoint)
+        else console.error('[push] falha ao enviar:', status ?? e)
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(SEND_CONCURRENCY, jobs.length) }, worker))
   if (gone.length) await db.delete(pushSubscriptions).where(inArray(pushSubscriptions.endpoint, gone))
   return { reminders: claimed.length, sent, removed: gone.length }
 }

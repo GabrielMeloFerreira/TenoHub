@@ -99,6 +99,29 @@ describe.skipIf(!hasTestDb)('Stripe (integração)', () => {
     expect(await getBilling(ALICE)).toMatchObject({ enabled: true, method: 'pix' })
   })
 
+  it('a mesma sessão entregue várias vezes ao mesmo tempo soma um período só', async () => {
+    await Promise.all([
+      applyStripeEvent(event('checkout.session.completed', pixSession()), fakeStripe({})),
+      applyStripeEvent(event('checkout.session.async_payment_succeeded', pixSession()), fakeStripe({})),
+      applyStripeEvent(event('checkout.session.completed', pixSession()), fakeStripe({})),
+    ])
+    const end = (await row())!.currentPeriodEnd!.getTime()
+    expect(end).toBeLessThan(inDays(32).getTime())
+    // Sessão antiga reentregue depois de um Pix novo: não soma de novo.
+    await applyStripeEvent(event('checkout.session.completed', pixSession({ id: 'cs_pix_2', metadata: { userId: ALICE, cycle: 'monthly' } })), fakeStripe({}))
+    const afterSecond = (await row())!.currentPeriodEnd!.getTime()
+    await applyStripeEvent(event('checkout.session.completed', pixSession()), fakeStripe({}))
+    expect((await row())!.currentPeriodEnd!.getTime()).toBe(afterSecond)
+  })
+
+  it('dois Pix diferentes ao mesmo tempo somam os dois períodos', async () => {
+    await Promise.all([
+      applyStripeEvent(event('checkout.session.completed', pixSession({ id: 'cs_a' })), fakeStripe({})),
+      applyStripeEvent(event('checkout.session.completed', pixSession({ id: 'cs_b' })), fakeStripe({})),
+    ])
+    expect((await row())!.currentPeriodEnd!.getTime()).toBeGreaterThan(inDays(58).getTime())
+  })
+
   it('Pix ainda não pago não libera; libera no async_payment_succeeded', async () => {
     await applyStripeEvent(event('checkout.session.completed', pixSession({ payment_status: 'unpaid' })), fakeStripe({}))
     expect(await row()).toBeNull()

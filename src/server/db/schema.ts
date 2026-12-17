@@ -218,6 +218,17 @@ export const focusSessions = pgTable(
 )
 
 /**
+ * Pagamentos avulsos (Pix) já creditados, um por sessão de checkout do Stripe. Inserir
+ * aqui antes de somar o período torna o crédito idempotente: o mesmo pagamento entregue
+ * duas vezes pelo webhook (inclusive ao mesmo tempo) soma uma vez só.
+ */
+export const billingGrants = pgTable('billing_grants', {
+  sessionId: text('session_id').primaryKey(),
+  userId: uuid('user_id').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
+/**
  * Aparelhos que aceitaram notificações (Web Push). Um por navegador/app instalado; o
  * endpoint é único. Removido quando o serviço de push diz que expirou (404/410).
  */

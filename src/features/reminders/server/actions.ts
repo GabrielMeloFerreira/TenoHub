@@ -1,10 +1,11 @@
 'use server'
 
-import { and, eq, gte, isNull, lte, or, sql } from 'drizzle-orm'
+import { and, asc, eq, gte, isNull, lte, ne, or, sql } from 'drizzle-orm'
 
 import { ok, parseInput, type ActionResult } from '@/lib/action-result'
 import { newId } from '@/lib/id'
 import { requireUser } from '@/server/auth'
+import { MAX_PUSH_DEVICES } from '../push-hosts'
 import { db } from '@/server/db'
 import { notes, pushSubscriptions, tasks } from '@/server/db/schema'
 import {
@@ -97,14 +98,28 @@ export async function savePushSubscription(input: PushSubscriptionInput): Promis
   if (!parsed.success) return parsed.failure
   const { endpoint, keys } = parsed.data
 
+  // Endpoint já salvo: só o próprio dono atualiza as chaves. Quem souber o endpoint de
+  // outra pessoa não consegue tomar o aparelho dela (o logout apaga a inscrição, então o
+  // mesmo navegador com outra conta volta a funcionar normalmente).
   await db
     .insert(pushSubscriptions)
     .values({ id: newId(), userId: user.id, endpoint, p256dh: keys.p256dh, auth: keys.auth })
     .onConflictDoUpdate({
       target: pushSubscriptions.endpoint,
-      // Mesmo navegador com outra conta: o aparelho passa a ser desta.
-      set: { userId: user.id, p256dh: keys.p256dh, auth: keys.auth },
+      set: { p256dh: keys.p256dh, auth: keys.auth },
+      setWhere: eq(pushSubscriptions.userId, user.id),
     })
+
+  // No máximo MAX_PUSH_DEVICES aparelhos por pessoa: os mais antigos saem.
+  const devices = await db
+    .select({ id: pushSubscriptions.id })
+    .from(pushSubscriptions)
+    .where(and(eq(pushSubscriptions.userId, user.id), ne(pushSubscriptions.endpoint, endpoint)))
+    .orderBy(asc(pushSubscriptions.createdAt))
+  const excess = devices.length + 1 - MAX_PUSH_DEVICES
+  for (const device of devices.slice(0, Math.max(0, excess))) {
+    await db.delete(pushSubscriptions).where(eq(pushSubscriptions.id, device.id))
+  }
   return ok()
 }
 

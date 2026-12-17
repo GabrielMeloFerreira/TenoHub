@@ -1,5 +1,7 @@
 import { z } from 'zod'
 
+import { isPushEndpoint } from '../push-hosts'
+
 export const reminderRefSchema = z.object({
   kind: z.enum(['note', 'task']),
   id: z.uuid(),
@@ -8,7 +10,10 @@ export const reminderRefSchema = z.object({
 })
 
 export const pushSubscriptionSchema = z.object({
-  endpoint: z.url({ protocol: /^https$/, error: 'Endereço de notificação inválido.' }).max(2000),
+  endpoint: z
+    .string()
+    .max(2000)
+    .refine(isPushEndpoint, 'Endereço de notificação inválido.'),
   keys: z.object({
     p256dh: z.string().min(1).max(200),
     auth: z.string().min(1).max(100),

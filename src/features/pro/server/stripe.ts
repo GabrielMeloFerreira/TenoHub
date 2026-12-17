@@ -4,7 +4,7 @@ import { eq } from 'drizzle-orm'
 import Stripe from 'stripe'
 
 import { db } from '@/server/db'
-import { subscriptions } from '@/server/db/schema'
+import { billingGrants, subscriptions } from '@/server/db/schema'
 import { PRO_PRICES, type BillingCycle, type PaymentMethod } from '../catalog'
 
 /*
@@ -110,27 +110,44 @@ async function upsert(values: typeof subscriptions.$inferInsert) {
 
 /**
  * Pix pago: soma o período ao que ainda faltar (Pro ativo ou em teste), a partir de
- * agora se já acabou. Idempotente pela sessão: o Stripe pode mandar o mesmo evento
- * mais de uma vez.
+ * agora se já acabou.
+ *
+ * Idempotente: o Stripe pode entregar o mesmo pagamento mais de uma vez, até ao mesmo
+ * tempo (completed + async_payment_succeeded, ou uma nova tentativa). A sessão é
+ * registrada em billing_grants antes de somar; a segunda entrega esbarra na chave
+ * primária e não soma de novo. A linha da assinatura fica travada durante a conta, então
+ * dois pagamentos diferentes simultâneos também somam certo.
  */
 async function grantPaidPeriod(userId: string, cycle: BillingCycle, sessionId: string, customerId: string | null) {
-  const row = await currentRow(userId)
-  if (row?.externalId === sessionId) return
-  const now = new Date()
-  const stillValid =
-    row?.plan === 'pro' &&
-    (row.status === 'active' || row.status === 'trialing') &&
-    row.currentPeriodEnd &&
-    row.currentPeriodEnd > now
-  const base = stillValid ? row.currentPeriodEnd! : now
-  await upsert({
-    userId,
-    plan: 'pro',
-    status: 'active',
-    currentPeriodEnd: addMonths(base, PRO_PRICES[cycle].months),
-    provider: 'stripe',
-    externalId: sessionId,
-    customerId: customerId ?? row?.customerId ?? null,
+  await db.transaction(async (tx) => {
+    const [fresh] = await tx
+      .insert(billingGrants)
+      .values({ sessionId, userId })
+      .onConflictDoNothing()
+      .returning({ sessionId: billingGrants.sessionId })
+    if (!fresh) return
+
+    await tx.insert(subscriptions).values({ userId }).onConflictDoNothing()
+    const [row] = await tx.select().from(subscriptions).where(eq(subscriptions.userId, userId)).for('update')
+
+    const now = new Date()
+    const stillValid =
+      row?.plan === 'pro' &&
+      (row.status === 'active' || row.status === 'trialing') &&
+      row.currentPeriodEnd &&
+      row.currentPeriodEnd > now
+    const base = stillValid ? row.currentPeriodEnd! : now
+    await tx
+      .update(subscriptions)
+      .set({
+        plan: 'pro',
+        status: 'active',
+        currentPeriodEnd: addMonths(base, PRO_PRICES[cycle].months),
+        provider: 'stripe',
+        externalId: sessionId,
+        customerId: customerId ?? row?.customerId ?? null,
+      })
+      .where(eq(subscriptions.userId, userId))
   })
 }
 

@@ -52,15 +52,17 @@ export async function signup(_prev: AuthState, formData: FormData): Promise<Auth
     options: { emailRedirectTo: `${await siteUrl()}/auth/callback` },
   })
 
+  // E-mail já cadastrado responde igual a um cadastro novo: dizer "já existe" deixaria
+  // qualquer um descobrir quem usa o app. A mensagem do login cobre os dois casos.
   if (error) {
-    if (/already registered/i.test(error.message)) return { error: 'Este e-mail já está cadastrado.' }
+    if (/already registered/i.test(error.message)) redirect('/login?registered=confirm')
     if (/rate limit/i.test(error.message)) {
       return { error: 'Muitas tentativas. Aguarde alguns minutos e tente de novo.' }
     }
     return { error: 'Não foi possível criar a conta. Tente novamente.' }
   }
   if (data.user && data.user.identities?.length === 0) {
-    return { error: 'Este e-mail já está cadastrado.' }
+    redirect('/login?registered=confirm')
   }
 
   // Sem sessão = o projeto exige confirmação de e-mail antes do primeiro login.
