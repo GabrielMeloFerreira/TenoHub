@@ -1,68 +1,42 @@
 'use client'
 
-import { ChevronDown } from 'lucide-react'
+import { FolderX } from 'lucide-react'
 
-import { NativeSelect } from '@/components/ui/native-select'
+import { Select } from '@/components/ui/select'
 import { cn } from '@/lib/utils'
+import { colorClass } from '../colors'
 import type { FolderWithCount } from '../types'
+
+/** Valor da opção "Sem pasta" (o Select precisa de um texto, não de null). */
+const NONE = '__none__'
 
 interface FolderPickerProps {
   folders: FolderWithCount[]
   value: string | null
   onChange: (folderId: string | null) => void
-  /** `breadcrumb` = estilo da top bar do editor; `default` = select com borda. */
+  /** `breadcrumb` = estilo do caminho no topo da nota; `default` = campo com borda. */
   variant?: 'default' | 'breadcrumb'
 }
 
-export default function FolderPicker({
-  folders,
-  value,
-  onChange,
-  variant = 'default',
-}: FolderPickerProps) {
-  if (variant === 'breadcrumb') {
-    return (
-      <label className="relative inline-flex min-w-0 max-w-[10rem] items-center">
-        <select
-          value={value ?? ''}
-          onChange={(e) => onChange(e.target.value || null)}
-          className={cn(
-            'max-w-full cursor-pointer appearance-none truncate bg-transparent py-0.5 pr-5 pl-0',
-            'text-sm text-muted-foreground outline-none',
-            'hover:text-foreground focus-visible:text-foreground'
-          )}
-          aria-label="Pasta da nota"
-        >
-          <option value="">Sem pasta</option>
-          {folders.map((folder) => (
-            <option key={folder.id} value={folder.id}>
-              {folder.name}
-            </option>
-          ))}
-        </select>
-        <ChevronDown
-          size={12}
-          aria-hidden="true"
-          className="pointer-events-none absolute right-0 top-1/2 -translate-y-1/2 text-muted-foreground/70"
-        />
-      </label>
-    )
-  }
-
+/** Pasta da nota, com a bolinha de cor de cada pasta. */
+export default function FolderPicker({ folders, value, onChange, variant = 'default' }: FolderPickerProps) {
+  const breadcrumb = variant === 'breadcrumb'
   return (
-    <NativeSelect
-      compact
-      value={value ?? ''}
-      onChange={(e) => onChange(e.target.value || null)}
-      className="rounded-md border border-border bg-background py-1 pl-2 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:border-ring"
+    <Select
       aria-label="Pasta da nota"
-    >
-      <option value="">Sem pasta</option>
-      {folders.map((folder) => (
-        <option key={folder.id} value={folder.id}>
-          {folder.name}
-        </option>
-      ))}
-    </NativeSelect>
+      value={value ?? NONE}
+      onValueChange={(next) => onChange(next === NONE ? null : next)}
+      size="sm"
+      variant={breadcrumb ? 'ghost' : 'outline'}
+      className={cn(breadcrumb ? 'max-w-[11rem] text-sm text-muted-foreground hover:text-foreground' : 'max-w-[12rem]')}
+      options={[
+        { value: NONE, label: 'Sem pasta', icon: <FolderX size={13} className="shrink-0 text-muted-foreground" /> },
+        ...folders.map((folder) => ({
+          value: folder.id,
+          label: folder.name,
+          icon: <span className={cn('size-2 shrink-0 rounded-full', colorClass(folder.color))} />,
+        })),
+      ]}
+    />
   )
 }

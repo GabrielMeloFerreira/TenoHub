@@ -7,6 +7,7 @@ import { Camera, Loader2, Minus, Plus, Trash2 } from 'lucide-react'
 import { motion } from 'motion/react'
 
 import UserAvatar from '@/components/layout/UserAvatar'
+import { Slider } from '@/components/ui/slider'
 import { IMAGE_BUCKET, imageObjectPath } from '@/features/images/constants'
 import { newId } from '@/lib/id'
 import { createClient } from '@/lib/supabase/client'
@@ -204,20 +205,11 @@ export default function AvatarEditor({
               )}
             </div>
 
-            <label className="flex items-center gap-2 text-muted-foreground">
+            <div className="flex items-center gap-2 text-muted-foreground">
               <Minus size={14} aria-hidden="true" />
-              <input
-                type="range"
-                min={1}
-                max={4}
-                step={0.01}
-                value={zoom}
-                onChange={(e) => setZoom(Number(e.target.value))}
-                aria-label="Zoom"
-                className="flex-1 accent-primary"
-              />
+              <Slider aria-label="Zoom" min={1} max={4} step={0.01} value={zoom} onValueChange={setZoom} className="flex-1" />
               <Plus size={14} aria-hidden="true" />
-            </label>
+            </div>
 
             <div className="flex justify-end gap-2">
               <Dialog.Close

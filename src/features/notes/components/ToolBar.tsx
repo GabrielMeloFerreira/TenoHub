@@ -25,7 +25,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 
-import { NativeSelect } from '@/components/ui/native-select'
+import { Select } from '@/components/ui/select'
 import { ACCEPTED_IMAGE_TYPES } from '@/features/images/constants'
 import { insertImages } from '@/features/images/editor'
 import { insertColumns, isInColumns, unwrapColumns } from '../extensions/columns'
@@ -152,19 +152,15 @@ export default function ToolBar({ editor }: ToolBarProps) {
 
       <Divider />
 
-      <NativeSelect
-        compact
-        value={state.block}
-        onChange={(e) => setBlock(e.target.value)}
+      <Select
         aria-label="Tipo de bloco"
-        className="rounded bg-transparent py-1 pl-1.5 text-sm text-foreground outline-none hover:bg-muted"
-      >
-        {blockOptions.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-          </option>
-        ))}
-      </NativeSelect>
+        value={state.block}
+        onValueChange={setBlock}
+        options={blockOptions}
+        size="sm"
+        variant="ghost"
+        className="w-[6.5rem] text-sm"
+      />
 
       <Divider />
 

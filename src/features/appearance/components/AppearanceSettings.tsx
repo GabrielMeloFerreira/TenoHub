@@ -3,6 +3,8 @@
 import { Check, Lock, Monitor } from 'lucide-react'
 import { motion } from 'motion/react'
 
+import { ColorPicker } from '@/components/ui/color-picker'
+import { Slider } from '@/components/ui/slider'
 import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/utils'
 import {
@@ -108,10 +110,12 @@ export default function AppearanceSettings({ isPro }: { isPro: boolean }) {
               />
             </button>
           ))}
-          <label
-            title="Cor personalizada (Pro)"
+          <ColorPicker
+            aria-label="Cor personalizada (Pro)"
+            value={appearance.customAccent}
+            onChange={(hex) => update({ accent: 'custom', customAccent: hex })}
             className={cn(
-              'relative inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border-2 pr-2.5 pl-1 text-xs text-muted-foreground',
+              'relative inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border-2 pr-2.5 pl-1 text-xs text-muted-foreground transition-colors hover:text-foreground',
               appearance.accent === 'custom' ? 'border-transparent' : 'border-border'
             )}
           >
@@ -119,33 +123,25 @@ export default function AppearanceSettings({ isPro }: { isPro: boolean }) {
             <span className="size-6 rounded-full border border-border" style={{ background: appearance.customAccent }} />
             Personalizada
             {!isPro && <Lock size={11} />}
-            <input
-              type="color"
-              aria-label="Cor personalizada"
-              value={appearance.customAccent}
-              onChange={(e) => update({ accent: 'custom', customAccent: e.target.value })}
-              className="absolute inset-0 cursor-pointer opacity-0"
-            />
-          </label>
+          </ColorPicker>
         </div>
       </div>
 
       <div className="grid gap-6 sm:grid-cols-2">
-        <label className="flex flex-col gap-2">
+        <div className="flex flex-col gap-2">
           <span className="flex items-center justify-between text-xs font-medium text-muted-foreground">
             Tamanho do texto
             <span className="tabular-nums">{Math.round(saved.fontScale * 100)}%</span>
           </span>
-          <input
-            type="range"
+          <Slider
+            aria-label="Tamanho do texto"
             min={FONT_SCALE.min}
             max={FONT_SCALE.max}
             step={FONT_SCALE.step}
             value={saved.fontScale}
-            onChange={(e) => update({ fontScale: Number(e.target.value) })}
-            className="accent-primary"
+            onValueChange={(fontScale) => update({ fontScale })}
           />
-        </label>
+        </div>
 
         <div className="flex flex-col gap-2">
           <span className="text-xs font-medium text-muted-foreground">Fonte das notas</span>

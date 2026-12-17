@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react'
 import { ArrowRight, Plus, Trash2, TriangleAlert, Zap } from 'lucide-react'
 
-import { NativeSelect } from '@/components/ui/native-select'
+import { Select } from '@/components/ui/select'
 import { Switch as AppSwitch } from '@/components/ui/switch'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import ProBadge from '@/features/appearance/components/ProBadge'
@@ -61,9 +61,6 @@ const DUE_DAYS = [
   { value: 3, label: 'daqui a 3 dias' },
   { value: 7, label: 'daqui a 1 semana' },
 ]
-
-const selectClass =
-  'w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus-visible:border-ring'
 
 /** Automações "quando X, então Y", no estilo das do ClickUp (mais simples). */
 export default function AutomationsPanel({
@@ -253,33 +250,33 @@ function Builder({
     <section className="rounded-2xl border border-border bg-muted/20 p-5">
       <h3 className="mb-4 text-sm font-semibold text-foreground">Criar automação</h3>
       <div className="flex flex-col gap-3">
-        <label className="flex flex-col gap-1.5">
+        <div className="flex flex-col gap-1.5">
           <span className="text-xs font-medium text-muted-foreground">Quando…</span>
-          <NativeSelect wrapperClassName="w-full" value={triggerType} onChange={(e) => setTriggerType(e.target.value as TriggerType)} className={selectClass}>
-            {TRIGGERS.map((t) => (
-              <option key={t.type} value={t.type}>
-                {t.label}
-              </option>
-            ))}
-          </NativeSelect>
-        </label>
+          <Select
+            aria-label="Quando"
+            value={triggerType}
+            onValueChange={setTriggerType}
+            options={TRIGGERS.map((t) => ({ value: t.type, label: t.label }))}
+            className="w-full"
+          />
+        </div>
         {triggerType === 'moved_to_column' && (
-          <NativeSelect wrapperClassName="w-full" aria-label="Coluna do gatilho" value={triggerColumn} onChange={(e) => setTriggerColumn(e.target.value)} className={selectClass}>
-            {columns.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </NativeSelect>
+          <Select
+            aria-label="Coluna do gatilho"
+            value={triggerColumn}
+            onValueChange={setTriggerColumn}
+            options={columns.map((c) => ({ value: c.id, label: c.name }))}
+            className="w-full"
+          />
         )}
         {triggerType === 'priority_set' && (
-          <NativeSelect wrapperClassName="w-full" aria-label="Prioridade do gatilho" value={triggerPriority} onChange={(e) => setTriggerPriority(Number(e.target.value))} className={selectClass}>
-            {PRIORITIES.map((p) => (
-              <option key={p.value} value={p.value}>
-                {p.label}
-              </option>
-            ))}
-          </NativeSelect>
+          <Select
+            aria-label="Prioridade do gatilho"
+            value={String(triggerPriority)}
+            onValueChange={(v) => setTriggerPriority(Number(v))}
+            options={PRIORITIES.map((p) => ({ value: String(p.value), label: p.label }))}
+            className="w-full"
+          />
         )}
 
         <div className="flex items-center gap-2 py-1 text-muted-foreground">
@@ -288,42 +285,42 @@ function Builder({
           <span className="h-px flex-1 bg-border" />
         </div>
 
-        <label className="flex flex-col gap-1.5">
+        <div className="flex flex-col gap-1.5">
           <span className="text-xs font-medium text-muted-foreground">Então…</span>
-          <NativeSelect wrapperClassName="w-full" value={actionType} onChange={(e) => setActionType(e.target.value as ActionType)} className={selectClass}>
-            {ACTIONS.map((a) => (
-              <option key={a.type} value={a.type}>
-                {a.label}
-              </option>
-            ))}
-          </NativeSelect>
-        </label>
+          <Select
+            aria-label="Então"
+            value={actionType}
+            onValueChange={setActionType}
+            options={ACTIONS.map((a) => ({ value: a.type, label: a.label }))}
+            className="w-full"
+          />
+        </div>
         {actionType === 'move_to_column' && (
-          <NativeSelect wrapperClassName="w-full" aria-label="Coluna de destino" value={actionColumn} onChange={(e) => setActionColumn(e.target.value)} className={selectClass}>
-            {columns.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </NativeSelect>
+          <Select
+            aria-label="Coluna de destino"
+            value={actionColumn}
+            onValueChange={setActionColumn}
+            options={columns.map((c) => ({ value: c.id, label: c.name }))}
+            className="w-full"
+          />
         )}
         {actionType === 'set_priority' && (
-          <NativeSelect wrapperClassName="w-full" aria-label="Prioridade" value={actionPriority} onChange={(e) => setActionPriority(Number(e.target.value))} className={selectClass}>
-            {[{ value: 0, label: 'Sem prioridade' }, ...PRIORITIES].map((p) => (
-              <option key={p.value} value={p.value}>
-                {p.label}
-              </option>
-            ))}
-          </NativeSelect>
+          <Select
+            aria-label="Prioridade"
+            value={String(actionPriority)}
+            onValueChange={(v) => setActionPriority(Number(v))}
+            options={[{ value: 0, label: 'Sem prioridade' }, ...PRIORITIES].map((p) => ({ value: String(p.value), label: p.label }))}
+            className="w-full"
+          />
         )}
         {actionType === 'set_due_if_empty' && (
-          <NativeSelect wrapperClassName="w-full" aria-label="Prazo" value={actionDays} onChange={(e) => setActionDays(Number(e.target.value))} className={selectClass}>
-            {DUE_DAYS.map((d) => (
-              <option key={d.value} value={d.value}>
-                {d.label}
-              </option>
-            ))}
-          </NativeSelect>
+          <Select
+            aria-label="Prazo"
+            value={String(actionDays)}
+            onValueChange={(v) => setActionDays(Number(v))}
+            options={DUE_DAYS.map((d) => ({ value: String(d.value), label: d.label }))}
+            className="w-full"
+          />
         )}
 
         <button

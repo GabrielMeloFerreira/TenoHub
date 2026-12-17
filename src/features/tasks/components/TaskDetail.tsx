@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { ExternalLink, FileText, Flag, GripVertical, Plus, Timer, Trash2, Unlink, X } from 'lucide-react'
 
+import { DatePicker } from '@/components/ui/date-picker'
 import { Checkbox } from '@/components/ui/checkbox'
 import { confirmAction } from '@/components/ui/confirm-dialog'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
@@ -14,7 +15,7 @@ import { isReminderPending } from '@/features/reminders/model'
 import { newId } from '@/lib/id'
 import { staggerRef } from '@/lib/stagger'
 import { cn } from '@/lib/utils'
-import { fromDateInputValue, toDate, toDateInputValue } from '../dates'
+import { toDate } from '../dates'
 import { PRIORITY_META } from '../model'
 import type { TaskPatch } from '../query'
 import type { ChecklistItem, Task, TaskColumn } from '../types'
@@ -90,8 +91,7 @@ function TaskForm({
     if (description !== task.description) onUpdate({ description })
   }
 
-  function setDate(field: 'startAt' | 'dueAt', value: string) {
-    const date = fromDateInputValue(value)
+  function setDate(field: 'startAt' | 'dueAt', date: Date | null) {
     const start = field === 'startAt' ? date : task.startAt
     const due = field === 'dueAt' ? date : task.dueAt
     if (start && due && toDate(start).getTime() > toDate(due).getTime()) {
@@ -197,24 +197,23 @@ function TaskForm({
         </div>
 
         <div className="grid grid-cols-2 gap-3">
-          <label className="flex flex-col gap-2">
+          <div className="flex flex-col gap-2">
             <span className={fieldLabel}>Início</span>
-            <input
-              type="date"
-              value={toDateInputValue(task.startAt)}
-              onChange={(e) => setDate('startAt', e.target.value)}
-              className={inputClass}
+            <DatePicker
+              aria-label="Início"
+              value={task.startAt ? toDate(task.startAt) : null}
+              onChange={(date) => setDate('startAt', date)}
             />
-          </label>
-          <label className="flex flex-col gap-2">
+          </div>
+          <div className="flex flex-col gap-2">
             <span className={fieldLabel}>Prazo</span>
-            <input
-              type="date"
-              value={toDateInputValue(task.dueAt)}
-              onChange={(e) => setDate('dueAt', e.target.value)}
-              className={inputClass}
+            <DatePicker
+              aria-label="Prazo"
+              value={task.dueAt ? toDate(task.dueAt) : null}
+              onChange={(date) => setDate('dueAt', date)}
+              align="end"
             />
-          </label>
+          </div>
           {dateError && (
             <p role="alert" className="col-span-2 text-xs text-destructive">
               {dateError}
