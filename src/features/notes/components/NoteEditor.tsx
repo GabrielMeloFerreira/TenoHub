@@ -18,6 +18,7 @@ import { useHasQueuedSave } from '../hooks/useNotes'
 import { noteIdOf } from '../sync/pending'
 import type { Note } from '../types'
 import { countChars, countWords, ensureTitleBodyDoc, extractPlainText, toPlainDoc } from '../utils'
+import EditorContextMenu from './EditorContextMenu'
 import NoteMetaBar from './NoteMetaBar'
 import NoteStatusBar from './NoteStatusBar'
 import NoteTopBar from './NoteTopBar'
@@ -264,7 +265,9 @@ export default function NoteEditor({
             onRemoveTag={(tagId) => onRemoveTag(id, tagId)}
             suggestionsFor={(query) => tagSuggestions(id, query)}
           />
-          <EditorContent editor={editor} className="text-foreground" />
+          <EditorContextMenu editor={editor}>
+            <EditorContent editor={editor} className="text-foreground" />
+          </EditorContextMenu>
         </div>
       </div>
 
