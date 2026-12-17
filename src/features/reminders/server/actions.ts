@@ -5,6 +5,7 @@ import { and, asc, eq, gte, isNull, lte, ne, or, sql } from 'drizzle-orm'
 import { ok, parseInput, type ActionResult } from '@/lib/action-result'
 import { newId } from '@/lib/id'
 import { requireUser } from '@/server/auth'
+import { rollRecurringReminders } from '@/features/tasks/server/recurrence'
 import { MAX_PUSH_DEVICES } from '../push-hosts'
 import { db } from '@/server/db'
 import { notes, pushSubscriptions, tasks } from '@/server/db/schema'
@@ -78,7 +79,10 @@ export async function claimReminder(input: ReminderRef): Promise<ActionResult<{ 
   if (!parsed.success) return parsed.failure
 
   const [row] = await claimQuery(user.id, parsed.data)
-  if (row) return ok({ claimed: true })
+  if (row) {
+    if (parsed.data.kind === 'task') await rollRecurringReminders([parsed.data.id])
+    return ok({ claimed: true })
+  }
   return ok({ claimed: !(await alreadyReminded(user.id, parsed.data)) })
 }
 
@@ -87,7 +91,8 @@ export async function markReminded(input: ReminderRef): Promise<ActionResult> {
   const user = await requireUser()
   const parsed = parseInput(reminderRefSchema, input)
   if (!parsed.success) return parsed.failure
-  await claimQuery(user.id, parsed.data)
+  const [row] = await claimQuery(user.id, parsed.data)
+  if (row && parsed.data.kind === 'task') await rollRecurringReminders([parsed.data.id])
   return ok()
 }
 

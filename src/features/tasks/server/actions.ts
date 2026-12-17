@@ -9,6 +9,7 @@ import { db } from '@/server/db'
 import { focusSessions, taskAutomations, taskColumns, tasks } from '@/server/db/schema'
 import { getPlan } from '@/server/plan'
 import { FREE_AUTOMATION_LIMIT } from '../automations'
+import { advanceRecurringTask } from '../recurrence'
 import { defaultColumnFor, getColumnForUser, getTaskForUser } from './queries'
 import {
   createAutomationSchema,
@@ -109,6 +110,27 @@ export async function updateTask(input: UpdateTaskInput): Promise<ActionResult> 
       .set({ ...patch, remindedAt, updatedAt: new Date() })
       .where(and(eq(tasks.id, id), eq(tasks.userId, user.id), isNull(tasks.deletedAt)))
     return ok()
+  }
+
+  // Concluiu uma tarefa que repete: ela volta a ficar em aberto na próxima data (o mesmo
+  // cálculo que o app faz na hora, para os dois lados darem o mesmo resultado).
+  if (patch.status === 'done' && current.status !== 'done' && current.recurrence) {
+    const next = advanceRecurringTask({ ...current, ...patch, recurrence: patch.recurrence ?? current.recurrence })
+    if (next) {
+      const todo = await defaultColumnFor(user.id, 'todo')
+      await db
+        .update(tasks)
+        .set({
+          ...patch,
+          ...next,
+          status: 'todo',
+          columnId: todo?.id ?? null,
+          remindedAt: null,
+          updatedAt: new Date(),
+        })
+        .where(and(eq(tasks.id, id), eq(tasks.userId, user.id), isNull(tasks.deletedAt)))
+      return ok()
+    }
   }
 
   // Mudou de coluna: o status passa a ser a categoria dela. Mudou só o status (ex.:

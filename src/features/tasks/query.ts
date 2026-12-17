@@ -9,6 +9,7 @@ import { applyDelta, nextSince, saveCursor, syncUrl, type SyncPage } from '@/lib
 import type { Automation } from './automations'
 import * as taskActions from './server/actions'
 import type { FocusSession } from './server/queries'
+import { advanceRecurringTask, type Recurrence } from './recurrence'
 import type { ChecklistItem, Task, TaskColumn, TaskStatus } from './types'
 
 export type CreateTaskVars = Task
@@ -26,6 +27,7 @@ export type TaskPatch = {
   remindAt?: Date | null
   allDay?: boolean
   location?: string
+  recurrence?: Recurrence | null
 }
 export type UpdateTaskVars = { id: string } & TaskPatch
 export type TaskIdVars = { id: string }
@@ -84,7 +86,27 @@ export function fetchFocusSessions(signal?: AbortSignal) {
 const touched = (id: string) => markWritten('tasks', id)
 
 /** Aplica um patch como o servidor faria (inclusive completedAt ao concluir/reabrir). */
-export function applyTaskPatch(task: Task, patch: TaskPatch): Task {
+export function applyTaskPatch(task: Task, patch: TaskPatch, columns: TaskColumn[] = []): Task {
+  // Concluir uma tarefa que repete: ela vai para a próxima data e volta para "a fazer"
+  // (mesma regra do servidor).
+  if (patch.status === 'done' && task.status !== 'done' && task.kind !== 'event' && task.recurrence) {
+    const rest: TaskPatch = { ...patch }
+    delete rest.status
+    delete rest.columnId
+    const advanced = advanceRecurringTask({ ...task, ...rest })
+    if (advanced) {
+      const todo = [...columns].sort((a, b) => a.position - b.position).find((c) => c.category === 'todo')
+      return {
+        ...task,
+        ...rest,
+        ...advanced,
+        status: 'todo',
+        columnId: todo?.id ?? task.columnId,
+        remindedAt: null,
+        updatedAt: new Date(),
+      }
+    }
+  }
   const next: Task = { ...task, ...patch, updatedAt: new Date() }
   if (patch.remindAt !== undefined) next.remindedAt = null
   if (patch.status && patch.status !== task.status) {
@@ -136,6 +158,7 @@ export function registerTaskMutations(qc: QueryClient) {
           kind: task.kind ?? 'task',
           allDay: task.allDay ?? false,
           location: task.location ?? '',
+          recurrence: task.recurrence ?? null,
         })
       ),
     onMutate: async (task: CreateTaskVars) => {
@@ -155,7 +178,7 @@ export function registerTaskMutations(qc: QueryClient) {
       await qc.cancelQueries({ queryKey: listKey })
       const before = getList(qc).find((t) => t.id === id)
       qc.setQueryData<Task[]>(listKey, (prev = []) =>
-        prev.map((t) => (t.id === id ? applyTaskPatch(t, patch) : t))
+        prev.map((t) => (t.id === id ? applyTaskPatch(t, patch, getColumns(qc)) : t))
       )
       return { before }
     },

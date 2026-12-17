@@ -561,6 +561,75 @@ describe.skipIf(!hasTestDb)('eventos (integração)', () => {
     expect(await updateTask({ id, startAt: null })).toMatchObject({ ok: false, code: 'invalid' })
   })
 
+  it('evento guarda a regra de repetição; regra inválida é recusada', async () => {
+    const id = newId()
+    const startAt = new Date(2026, 11, 21, 9)
+    const recurrence = { freq: 'weekly' as const, interval: 1, weekdays: [1, 3] }
+    expect(
+      await createTask({ id, title: 'Academia', kind: 'event', startAt, dueAt: new Date(2026, 11, 21, 10), recurrence })
+    ).toEqual({ ok: true })
+    expect((await listTasks(ALICE))[0].recurrence).toEqual(recurrence)
+
+    // Pular um dia só (exdates) e trocar a regra
+    expect(await updateTask({ id, recurrence: { ...recurrence, exdates: ['2026-12-23'] } })).toEqual({ ok: true })
+    expect((await listTasks(ALICE))[0].recurrence).toMatchObject({ exdates: ['2026-12-23'] })
+    expect(await updateTask({ id, recurrence: null })).toEqual({ ok: true })
+    expect((await listTasks(ALICE))[0].recurrence).toBeNull()
+
+    for (const bad of [
+      { freq: 'hourly', interval: 1 },
+      { freq: 'daily', interval: 0 },
+      { freq: 'weekly', interval: 1, weekdays: [7] },
+      { freq: 'monthly', interval: 1, day: 32 },
+      { freq: 'daily', interval: 1, until: '31/12/2026' },
+      { freq: 'daily', interval: 1, count: 0 },
+    ]) {
+      expect(await updateTask({ id, recurrence: bad as never })).toMatchObject({ ok: false, code: 'invalid' })
+    }
+  })
+
+  it('concluir tarefa que repete: volta aberta na próxima data, com checklist zerado', async () => {
+    const cols = await listTaskColumns(ALICE)
+    const id = newId()
+    const dueAt = new Date(2030, 0, 10, 12) // futuro: a próxima conta a partir do prazo
+    await createTask({
+      id,
+      title: 'Pagar aluguel',
+      dueAt,
+      remindAt: new Date(2030, 0, 10, 9),
+      checklist: [{ id: 'a', text: 'pix', done: true }],
+      recurrence: { freq: 'monthly', interval: 1, day: 10, count: 2 },
+    })
+
+    expect(await updateTask({ id, status: 'done' })).toEqual({ ok: true })
+    let t = (await listTasks(ALICE))[0]
+    expect(t).toMatchObject({ status: 'todo', columnId: cols[0].id, remindedAt: null })
+    expect(t.dueAt).toEqual(new Date(2030, 1, 10, 12))
+    expect(t.remindAt).toEqual(new Date(2030, 1, 10, 9))
+    expect(t.checklist).toEqual([{ id: 'a', text: 'pix', done: false }])
+    expect(t.completedAt).toBeInstanceOf(Date)
+    expect(t.recurrence).toMatchObject({ count: 1 })
+
+    // Era a última vez: agora conclui de verdade.
+    expect(await updateTask({ id, status: 'done' })).toEqual({ ok: true })
+    t = (await listTasks(ALICE))[0]
+    expect(t).toMatchObject({ status: 'done', columnId: cols[2].id })
+    expect(t.dueAt).toEqual(new Date(2030, 1, 10, 12))
+  })
+
+  it('tarefa atrasada que repete, feita hoje, vai para depois de hoje', async () => {
+    const id = newId()
+    const now = new Date()
+    const dueAt = new Date(now.getFullYear() - 1, now.getMonth(), now.getDate(), 12)
+    await createTask({ id, title: 'Regar plantas', dueAt, recurrence: { freq: 'daily', interval: 1 } })
+    await updateTask({ id, status: 'done' })
+    const t = (await listTasks(ALICE))[0]
+    expect(t.status).toBe('todo')
+    const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
+    expect(t.dueAt!.getTime()).toBeGreaterThanOrEqual(tomorrow.getTime())
+    expect(t.dueAt!.getTime()).toBeLessThan(tomorrow.getTime() + 86_400_000)
+  })
+
   it('tarefas continuam com coluna, como antes', async () => {
     const id = newId()
     await createTask({ id, title: 'Tarefa normal' })

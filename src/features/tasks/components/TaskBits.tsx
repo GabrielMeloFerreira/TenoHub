@@ -2,15 +2,16 @@
 
 import { useLayoutEffect } from 'react'
 import { motion, useAnimate, useReducedMotion } from 'motion/react'
-import { BellRing, Flag } from 'lucide-react'
+import { BellRing, Flag, Repeat } from 'lucide-react'
 
 import { CHECK_PATH } from '@/components/ui/checkbox'
 
 import { formatReminderTime, isReminderPending } from '@/features/reminders/model'
 import { useHydrated } from '@/lib/use-hydrated'
 import { cn } from '@/lib/utils'
-import { formatDue } from '../dates'
+import { formatDue, toDate } from '../dates'
 import { isOverdue, priorityMeta, STATUS_META } from '../model'
+import { describeRecurrence } from '../recurrence'
 import type { Task, TaskStatus } from '../types'
 
 /** Bandeira de prioridade (nada quando não tem). */
@@ -298,6 +299,17 @@ export function FocusTime({ minutes }: { minutes: number }) {
         <path d="M9 2h6" />
       </svg>
       {h > 0 ? `${h}h${m ? ` ${m}min` : ''}` : `${m}min`}
+    </span>
+  )
+}
+
+/** Ícone ↻ de tarefa que repete, com a regra no texto de ajuda. */
+export function RepeatBadge({ task }: { task: Pick<Task, 'recurrence' | 'dueAt' | 'createdAt'> }) {
+  if (!task.recurrence) return null
+  const label = describeRecurrence(task.recurrence, toDate(task.dueAt ?? task.createdAt))
+  return (
+    <span className="inline-flex items-center text-muted-foreground" title={label} aria-label={`Repete: ${label}`}>
+      <Repeat size={11} />
     </span>
   )
 }

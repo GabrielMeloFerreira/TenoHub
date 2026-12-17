@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest'
 
-import { agendaGroups, compareEvents, dayLabel, eventDayKeys, rescheduleEventTo, rescheduleTo, unscheduledTasks, weekDays } from './calendar-model'
+import {
+  agendaGroups,
+  compareEvents,
+  dayLabel,
+  eventDayKeys,
+  expandEvents,
+  ghostTasks,
+  rescheduleEventTo,
+  rescheduleTo,
+  unscheduledTasks,
+  weekDays,
+} from './calendar-model'
 import { toDateInputValue } from './dates'
 import type { Task } from './types'
 
@@ -33,6 +44,7 @@ function task(over: Partial<Task>): Task {
     kind: 'task',
     allDay: false,
     location: '',
+    recurrence: null,
     ...over,
   } as Task
 }
@@ -155,5 +167,26 @@ describe('eventos', () => {
       ['Hoje', [], ['viagem']],
       ['sábado, 12 dez', [], ['sábado']],
     ])
+  })
+})
+
+describe('repetição no calendário', () => {
+  it('evento que repete vira um item por dia, com o mesmo horário e duração', () => {
+    const e = task({
+      kind: 'event',
+      startAt: new Date(2026, 11, 7, 15),
+      dueAt: new Date(2026, 11, 7, 16, 30),
+      recurrence: { freq: 'weekly', interval: 1, exdates: ['2026-12-21'] },
+    })
+    const items = expandEvents([e], new Date(2026, 11, 1), new Date(2026, 11, 31))
+    expect(items.map((i) => i.occurrence)).toEqual(['2026-12-07', '2026-12-14', '2026-12-28'])
+    expect(toDateInputValue(items[1].startAt!)).toBe('2026-12-14')
+    expect(items[1].dueAt).toEqual(new Date(2026, 11, 14, 16, 30))
+  })
+
+  it('tarefa que repete mostra as próximas datas (sem a atual)', () => {
+    const t = task({ dueAt: new Date(2026, 11, 10, 12), recurrence: { freq: 'weekly', interval: 1 } })
+    expect(ghostTasks([t], new Date(2026, 11, 31)).map((g) => g.occurrence)).toEqual(['2026-12-17', '2026-12-24', '2026-12-31'])
+    expect(ghostTasks([{ ...t, status: 'done' }], new Date(2026, 11, 31))).toEqual([])
   })
 })

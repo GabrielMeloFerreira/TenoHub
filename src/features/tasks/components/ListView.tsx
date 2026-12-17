@@ -10,7 +10,7 @@ import type { NewTaskInput } from '../hooks/useTasks'
 import { byBoardOrder, isOverdue, priorityMeta } from '../model'
 import type { Task, TaskColumn } from '../types'
 import TaskContextMenu from './TaskContextMenu'
-import { ChecklistProgress, ColumnPill, FocusTime, PriorityFlag, ReminderChip, TaskCheckbox, TaskTitle } from './TaskBits'
+import { ChecklistProgress, ColumnPill, FocusTime, PriorityFlag, ReminderChip, RepeatBadge, TaskCheckbox, TaskTitle } from './TaskBits'
 
 export type ListGroupBy = 'column' | 'due'
 
@@ -192,6 +192,7 @@ function ListRow({
             </span>
             <span className="mt-0.5 empty:hidden">
               <ReminderChip task={task} />
+              <RepeatBadge task={task} />
             </span>
             {noteTitle !== null && (
               <span className="mt-0.5 hidden items-center gap-1 truncate text-[11px] text-muted-foreground md:flex">

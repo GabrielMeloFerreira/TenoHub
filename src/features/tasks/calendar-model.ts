@@ -1,4 +1,5 @@
 import { addDays, atNoon, dayDiff, formatDue, fromDateInputValue, startOfWeek, toDate, toDateInputValue } from './dates'
+import { dayKey, occurrencesBetween } from './recurrence'
 import type { Task } from './types'
 
 /*
@@ -139,4 +140,43 @@ const DAY_MONTH = new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'sho
 export function dayLabel(day: Date): string {
   const weekday = WEEKDAY_LONG.format(day).replace('-feira', '')
   return `${weekday}, ${DAY_MONTH.format(day).replace(' de ', ' ').replace('.', '')}`
+}
+
+/* ── Repetição ──────────────────────────────────────────────────────────────── */
+
+/** Evento/tarefa no calendário. `occurrence`: dia da repetição; `ghost`: próxima data de uma tarefa que repete. */
+export type CalendarItem = Task & { occurrence?: string; ghost?: boolean }
+
+/**
+ * Eventos com as repetições abertas entre `from` e `to`: cada repetição vira um item com
+ * o horário daquele dia (mesma duração). Os que não repetem passam como estão.
+ */
+export function expandEvents(events: Task[], from: Date, to: Date): CalendarItem[] {
+  const out: CalendarItem[] = []
+  for (const event of events) {
+    if (!event.recurrence || !event.startAt) {
+      out.push(event)
+      continue
+    }
+    const start = toDate(event.startAt)
+    const duration = (event.dueAt ? toDate(event.dueAt) : start).getTime() - start.getTime()
+    for (const date of occurrencesBetween(start, event.recurrence, from, to)) {
+      out.push({ ...event, startAt: date, dueAt: new Date(date.getTime() + duration), occurrence: dayKey(date) })
+    }
+  }
+  return out
+}
+
+/** Próximas datas (só para ver) das tarefas em aberto que repetem, depois do prazo atual. */
+export function ghostTasks(tasks: Task[], to: Date, limit = 60): CalendarItem[] {
+  const out: CalendarItem[] = []
+  for (const task of tasks) {
+    if (!task.recurrence || !task.dueAt || task.status === 'done') continue
+    const due = toDate(task.dueAt)
+    // Na tarefa, `count` são as vezes que faltam contando a atual: a partir de amanhã sobram count − 1.
+    for (const date of occurrencesBetween(due, task.recurrence, addDays(due, 1), to, limit)) {
+      out.push({ ...task, dueAt: date, ghost: true, occurrence: dayKey(date) })
+    }
+  }
+  return out
 }

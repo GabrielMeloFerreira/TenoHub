@@ -15,6 +15,8 @@ import {
 } from 'drizzle-orm/pg-core'
 import type { JSONContent } from '@tiptap/react'
 
+import type { Recurrence } from '@/features/tasks/recurrence'
+
 /*
  * Fonte da verdade do banco. Os tipos de domínio das features derivam daqui
  * (typeof notes.$inferSelect) através da fachada em features/[feature]/types.ts.
@@ -154,6 +156,9 @@ export const tasks = pgTable(
     // Evento de dia inteiro (sem hora): startAt/dueAt ficam ao meio-dia, como os prazos.
     allDay: boolean('all_day').notNull().default(false),
     location: text('location').notNull().default(''),
+    // Repetição ("toda semana", "todo mês no dia 10"…), validada pelo Zod. Tarefa: ao
+    // concluir, vai para a próxima data. Evento: aparece em cada repetição.
+    recurrence: jsonb('recurrence').$type<Recurrence>(),
     description: text('description').notNull().default(''),
     checklist: jsonb('checklist').$type<ChecklistItem[]>().notNull().default([]),
     // Soma das sessões de foco (Pomodoro) feitas nesta tarefa.

@@ -1,3 +1,4 @@
+import { describeRecurrence } from './recurrence'
 import type { Task, TaskColumn } from './types'
 
 /*
@@ -17,6 +18,13 @@ function date(value: Date | string | null): string {
   const d = value instanceof Date ? value : new Date(value)
   const pad = (n: number) => String(n).padStart(2, '0')
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+/** "Toda semana (seg)", "Todo mês no dia 10"… ou vazio se não repete. */
+function repeats(t: Task): string {
+  if (!t.recurrence) return ''
+  const ref = (t.kind === 'event' ? t.startAt : t.dueAt) ?? t.createdAt
+  return describeRecurrence(t.recurrence, ref instanceof Date ? ref : new Date(ref))
 }
 
 export function tasksToCsv(
@@ -39,6 +47,7 @@ export function tasksToCsv(
     'Nota vinculada',
     'Minutos de foco',
     'Criada em',
+    'Repete',
   ]
   const rows = tasks.map((t) => [
     t.title,
@@ -54,13 +63,14 @@ export function tasksToCsv(
     t.noteId ? (noteTitleOf(t.noteId) ?? '') : '',
     t.focusMinutes ? String(t.focusMinutes) : '',
     date(t.createdAt),
+    repeats(t),
   ])
   return '\uFEFF' + [header, ...rows].map((r) => r.map(cell).join(';')).join('\r\n') + '\r\n'
 }
 
 /** Eventos do calendário em CSV (eventos.csv no backup), no mesmo formato das tarefas. */
 export function eventsToCsv(events: Task[], noteTitleOf: (noteId: string) => string | null): string {
-  const header = ['Título', 'Dia inteiro', 'Começa', 'Termina', 'Local', 'Lembrete', 'Descrição', 'Nota vinculada', 'Criado em']
+  const header = ['Título', 'Dia inteiro', 'Começa', 'Termina', 'Local', 'Lembrete', 'Descrição', 'Nota vinculada', 'Criado em', 'Repete']
   const day = (value: Date | string | null) => date(value).slice(0, 10)
   const rows = events.map((e) => [
     e.title,
@@ -72,6 +82,7 @@ export function eventsToCsv(events: Task[], noteTitleOf: (noteId: string) => str
     e.description,
     e.noteId ? (noteTitleOf(e.noteId) ?? '') : '',
     date(e.createdAt),
+    repeats(e),
   ])
   return '\uFEFF' + [header, ...rows].map((r) => r.map(cell).join(';')).join('\r\n') + '\r\n'
 }

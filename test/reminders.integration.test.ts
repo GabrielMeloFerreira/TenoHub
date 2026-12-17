@@ -97,6 +97,42 @@ describe.skipIf(!hasTestDb)('lembretes (integração)', () => {
     expect(row.remindedAt).toBeNull()
   })
 
+  it('evento que repete: depois do aviso, o lembrete passa para a próxima vez', async () => {
+    signInAs(ALICE)
+    const now = new Date()
+    const startAt = new Date(now.getTime() + 10 * 60_000) // começa daqui a 10 min, avisa 15 min antes
+    const id = newId()
+    await createTask({
+      id,
+      title: 'Daily',
+      kind: 'event',
+      startAt,
+      dueAt: new Date(startAt.getTime() + 15 * 60_000),
+      remindAt: new Date(startAt.getTime() - 15 * 60_000),
+      recurrence: { freq: 'daily', interval: 1 },
+    })
+    const claimed = await claimDueReminders()
+    expect(claimed.map((c) => c.payload.title)).toEqual(['Evento: Daily'])
+    const [row] = await db.select().from(tasks).where(eq(tasks.id, id))
+    expect(row.remindAt).toEqual(new Date(startAt.getTime() + 86_400_000 - 15 * 60_000))
+    expect(await claimDueReminders()).toEqual([])
+
+    // Pelo aparelho (claimReminder) também anda.
+    const other = newId()
+    const remindAt = ago(1)
+    await createTask({
+      id: other,
+      title: 'Remédio',
+      kind: 'event',
+      startAt,
+      remindAt,
+      recurrence: { freq: 'weekly', interval: 1 },
+    })
+    expect(await claimReminder({ kind: 'task', id: other, remindAt })).toMatchObject({ claimed: true })
+    const [weekly] = await db.select().from(tasks).where(eq(tasks.id, other))
+    expect(weekly.remindAt!.getTime()).toBeGreaterThan(Date.now() + 6 * 86_400_000)
+  })
+
   it('agendador: só vencidos, sem lixeira e sem tarefas concluídas, uma vez só', async () => {
     const due = await noteWithReminder(ALICE, ago(1), 'Vencida')
     await noteWithReminder(ALICE, inMin(10), 'Futura')

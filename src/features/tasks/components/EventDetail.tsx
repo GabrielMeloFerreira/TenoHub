@@ -14,6 +14,7 @@ import { cn } from '@/lib/utils'
 import { atNoon, toDate } from '../dates'
 import type { TaskPatch } from '../query'
 import type { Task } from '../types'
+import RecurrencePicker from './RecurrencePicker'
 
 const fieldLabel = 'text-xs font-medium text-muted-foreground'
 const textInput =
@@ -205,14 +206,25 @@ function EventForm({
           </div>
         </div>
 
-        <div className="flex flex-col gap-1.5">
-          <span className={fieldLabel}>Lembrete</span>
-          <ReminderPicker
-            variant="field"
-            value={isReminderPending(event) ? toDate(event.remindAt!) : null}
-            onChange={(remindAt) => onUpdate({ remindAt })}
-          />
+        <div className="grid grid-cols-2 gap-3">
+          <div className="flex flex-col gap-1.5">
+            <span className={fieldLabel}>Lembrete</span>
+            <ReminderPicker
+              variant="field"
+              value={isReminderPending(event) ? toDate(event.remindAt!) : null}
+              onChange={(remindAt) => onUpdate({ remindAt })}
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <span className={fieldLabel}>Repetir</span>
+            <RecurrencePicker value={event.recurrence ?? null} onChange={(recurrence) => onUpdate({ recurrence })} start={start} />
+          </div>
         </div>
+        {event.recurrence && (
+          <p className="-mt-2 text-[11px] text-muted-foreground">
+            Mudanças aqui valem para todas as repetições. Para tirar só um dia, use o botão direito nele no calendário.
+          </p>
+        )}
 
         {linkedNote && (
           <div className="flex flex-col gap-1.5">

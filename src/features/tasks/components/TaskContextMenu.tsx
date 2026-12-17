@@ -58,30 +58,42 @@ export default function TaskContextMenu({ task, children }: { task: Task; childr
   if (!actions) return children
 
   if (task.kind === 'event') {
-    // Evento: não tem prioridade, coluna nem conclusão.
+    // Evento: não tem prioridade, coluna nem conclusão. Num que repete, dá para pular um dia.
+    const occurrence = (task as Task & { occurrence?: string }).occurrence
+    const rule = task.recurrence
     return (
       <ContextMenu>
         <ContextMenuTrigger>{children}</ContextMenuTrigger>
         <ContextMenuContent>
           <MenuItem onClick={() => actions.open(task.id)}>
             <ExternalLink />
-            Abrir
+            {rule ? 'Abrir a série' : 'Abrir'}
           </MenuItem>
+          {rule && occurrence && (
+            <MenuItem
+              onClick={() =>
+                actions.update({ id: task.id, recurrence: { ...rule, exdates: [...new Set([...(rule.exdates ?? []), occurrence])] } })
+              }
+            >
+              <CalendarX2 />
+              Pular só este dia
+            </MenuItem>
+          )}
           <MenuSeparator />
           <MenuItem
             destructive
             onClick={async () => {
               const ok = await confirmAction({
-                title: 'Excluir o evento?',
-                description: `"${task.title}" sai do calendário.`,
-                confirmLabel: 'Excluir evento',
+                title: rule ? 'Excluir todas as repetições?' : 'Excluir o evento?',
+                description: rule ? `"${task.title}" sai do calendário em todas as datas.` : `"${task.title}" sai do calendário.`,
+                confirmLabel: rule ? 'Excluir a série' : 'Excluir evento',
                 destructive: true,
               })
               if (ok) actions.remove(task.id)
             }}
           >
             <Trash2 />
-            Excluir evento
+            {rule ? 'Excluir a série' : 'Excluir evento'}
           </MenuItem>
         </ContextMenuContent>
       </ContextMenu>

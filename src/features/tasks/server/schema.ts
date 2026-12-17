@@ -1,6 +1,7 @@
 import { z } from 'zod'
 
 import { actionSchema, triggerSchema } from '../automations'
+import { RECURRENCE_FREQS } from '../recurrence'
 
 export const TASK_STATUSES = ['todo', 'doing', 'done'] as const
 export const TASK_KINDS = ['task', 'event'] as const
@@ -10,6 +11,20 @@ const descriptionSchema = z.string().max(10_000, 'Descrição muito longa.')
 const prioritySchema = z.number().int().min(0).max(4)
 const statusSchema = z.enum(TASK_STATUSES)
 const locationSchema = z.string().trim().max(200, 'Local muito longo.')
+const dayKeySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Data inválida.')
+
+/** Regra de repetição (ver features/tasks/recurrence). null = não repete. */
+export const recurrenceSchema = z
+  .object({
+    freq: z.enum(RECURRENCE_FREQS),
+    interval: z.number().int().min(1).max(365),
+    weekdays: z.array(z.number().int().min(0).max(6)).max(7).optional(),
+    day: z.number().int().min(1).max(31).optional(),
+    until: dayKeySchema.nullable().optional(),
+    count: z.number().int().min(1).max(999).nullable().optional(),
+    exdates: z.array(dayKeySchema).max(500).optional(),
+  })
+  .nullable()
 
 export const checklistSchema = z
   .array(
@@ -43,6 +58,7 @@ export const createTaskSchema = z
     kind: z.enum(TASK_KINDS).default('task'),
     allDay: z.boolean().default(false),
     location: locationSchema.default(''),
+    recurrence: recurrenceSchema.default(null),
   })
   .refine(datesInOrder, DATE_ORDER)
   .refine((d) => d.kind !== 'event' || d.startAt !== null, {
@@ -66,6 +82,7 @@ export const updateTaskSchema = z
     remindAt: z.date().nullable().optional(),
     allDay: z.boolean().optional(),
     location: locationSchema.optional(),
+    recurrence: recurrenceSchema.optional(),
   })
   .refine((d) => Object.keys(d).some((k) => k !== 'id' && d[k as keyof typeof d] !== undefined), {
     message: 'Nada para atualizar.',

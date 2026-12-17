@@ -10,7 +10,9 @@ import { mutate } from '@/lib/mutate'
 import { mutationKeys, queryKeys } from '@/lib/query-keys'
 import { toast } from '@/lib/toast'
 import { describeAction, runAutomations, type Automation, type AutomatableTask } from '../automations'
+import { formatDue } from '../dates'
 import { orderAtEnd, orderBetween } from '../model'
+import { advanceRecurringTask } from '../recurrence'
 import {
   applyTaskPatch,
   fetchAutomations,
@@ -106,6 +108,7 @@ export function useTasks(initial?: { tasks?: Task[]; columns?: TaskColumn[]; aut
         kind: 'event',
         allDay: input.allDay ?? false,
         location: input.location ?? '',
+        recurrence: input.recurrence ?? null,
       }
       mutate(qc, mutationKeys.tasks.create, event)
       return event.id
@@ -150,6 +153,7 @@ export function useTasks(initial?: { tasks?: Task[]; columns?: TaskColumn[]; aut
         kind: 'task',
         allDay: false,
         location: '',
+        recurrence: input.recurrence ?? null,
       }
       const { patch, applied } = runAutomations(null, automatable(task), rules, cols)
       task = applyTaskPatch(task, normalizeTaskPatch(task, patch, cols))
@@ -172,6 +176,32 @@ export function useTasks(initial?: { tasks?: Task[]; columns?: TaskColumn[]; aut
       const rules = qc.getQueryData<Automation[]>(queryKeys.tasks.automations()) ?? []
 
       const { id, ...rawPatch } = vars
+      // Concluir uma tarefa que repete: vai para a próxima data (sem automações, que são
+      // para quem sai do quadro de vez).
+      // Na última vez da série (ou série encerrada) conclui normalmente, com automações.
+      const next =
+        before.kind !== 'event' && before.recurrence && rawPatch.status === 'done' && before.status !== 'done'
+          ? advanceRecurringTask(before, new Date())
+          : null
+      if (next) {
+        const undo = {
+          status: before.status,
+          columnId: before.columnId,
+          dueAt: before.dueAt,
+          startAt: before.startAt,
+          remindAt: before.remindAt,
+          checklist: before.checklist,
+          recurrence: before.recurrence,
+        }
+        mutate(qc, mutationKeys.tasks.update, { id, status: 'done' })
+        celebrateDone(origin)
+        // O onMutate roda depois (assíncrono): a data vem do mesmo cálculo, não do cache.
+        toast(`Próxima: ${formatDue(next.dueAt)}`, {
+          description: `"${before.title}" repete.`,
+          action: { label: 'Desfazer', onClick: () => mutate(qc, mutationKeys.tasks.update, { id, ...undo }) },
+        })
+        return
+      }
       if (before.kind === 'event') {
         mutate(qc, mutationKeys.tasks.update, { id, ...normalizeTaskPatch(before, rawPatch, cols) })
         return

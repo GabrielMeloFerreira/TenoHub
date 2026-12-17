@@ -5,6 +5,7 @@ import webpush from 'web-push'
 
 import { db } from '@/server/db'
 import { notes, pushSubscriptions, tasks } from '@/server/db/schema'
+import { rollRecurringReminders } from '@/features/tasks/server/recurrence'
 import { noteReminderText, reminderUrl, taskReminderText, type ReminderKind } from '../model'
 import { isPushEndpoint } from '../push-hosts'
 
@@ -83,6 +84,9 @@ export async function claimDueReminders(now = new Date()): Promise<Claimed[]> {
       startAt: tasks.startAt,
       allDay: tasks.allDay,
     })
+
+  // Eventos que repetem: o lembrete já passa para a próxima repetição.
+  await rollRecurringReminders(dueTasks.map((t) => t.id))
 
   return [
     ...dueNotes.map((n) => {

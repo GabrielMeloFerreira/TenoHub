@@ -14,6 +14,7 @@ import {
   MapPin,
   PanelRightClose,
   PanelRightOpen,
+  Repeat,
   X,
 } from 'lucide-react'
 
@@ -27,13 +28,17 @@ import {
   compareEvents,
   dayLabel,
   eventDayKeys,
+  expandEvents,
+  ghostTasks,
   rescheduleEventTo,
+  type CalendarItem,
   rescheduleTo,
   unscheduledTasks,
   weekDays,
 } from '../calendar-model'
 import { MONTHS_LONG, WEEKDAYS_SHORT, addDays, atNoon, formatDue, fromDateInputValue, isSameDay, monthGrid, toDate, toDateInputValue } from '../dates'
 import { isOverdue } from '../model'
+import { describeRecurrence } from '../recurrence'
 import type { UpdateTaskVars } from '../query'
 import type { Task } from '../types'
 import type { CreateKind } from './CreateItemDialog'
@@ -113,9 +118,11 @@ export default function CalendarView({
     [mode, anchor]
   )
 
+  const rangeEnd = days[days.length - 1]
   const tasksByDay = useMemo(() => {
-    const map = new Map<string, Task[]>()
-    for (const task of tasks) {
+    const map = new Map<string, CalendarItem[]>()
+    // As próximas datas das tarefas que repetem aparecem apagadinhas.
+    for (const task of [...tasks, ...ghostTasks(tasks, rangeEnd)]) {
       if (!task.dueAt) continue
       const key = toDateInputValue(task.dueAt)
       const list = map.get(key) ?? []
@@ -131,12 +138,13 @@ export default function CalendarView({
       )
     }
     return map
-  }, [tasks])
+  }, [tasks, rangeEnd])
 
-  // Um evento de vários dias aparece em cada um deles.
+  // Um evento de vários dias aparece em cada um deles; um que repete, em cada repetição.
+  const rangeStart = days[0]
   const eventsByDay = useMemo(() => {
-    const map = new Map<string, Task[]>()
-    for (const event of events) {
+    const map = new Map<string, CalendarItem[]>()
+    for (const event of expandEvents(events, addDays(rangeStart, -62), rangeEnd)) {
       for (const key of eventDayKeys(event)) {
         const list = map.get(key) ?? []
         list.push(event)
@@ -145,7 +153,7 @@ export default function CalendarView({
     }
     for (const list of map.values()) list.sort(compareEvents)
     return map
-  }, [events])
+  }, [events, rangeStart, rangeEnd])
 
   const remindersByDay = useMemo(() => {
     const map = new Map<string, NoteReminder[]>()
@@ -183,7 +191,8 @@ export default function CalendarView({
   const reschedule = useCallback(
     (id: string, day: Date) => {
       const item = tasks.find((t) => t.id === id) ?? events.find((e) => e.id === id)
-      if (!item) return
+      // Série que repete não se arrasta (mudar a data muda todas as repetições).
+      if (!item || item.recurrence) return
       const patch = item.kind === 'event' ? rescheduleEventTo(item, day) : rescheduleTo(item, day)
       if (!patch) return
       const before = { dueAt: item.dueAt, startAt: item.startAt }
@@ -461,7 +470,7 @@ export default function CalendarView({
   )
 }
 
-const EMPTY_TASKS: Task[] = []
+const EMPTY_TASKS: CalendarItem[] = []
 const EMPTY_REMINDERS: NoteReminder[] = []
 /** Faixa à esquerda da tarefa no dia, na cor da prioridade (classes completas para o Tailwind). */
 const PRIORITY_BORDER = ['border-transparent', 'border-sky-500', 'border-amber-500', 'border-orange-500', 'border-red-500']
@@ -492,8 +501,8 @@ const DayCell = memo(function DayCell({
   isToday: boolean
   isSelected: boolean
   animate: boolean
-  tasks: Task[]
-  events: Task[]
+  tasks: CalendarItem[]
+  events: CalendarItem[]
   reminders: NoteReminder[]
   today: Date
   onSelect: (day: Date) => void
@@ -575,10 +584,17 @@ const DayCell = memo(function DayCell({
             {day.getDate()}
           </span>
           {shownEvents.map((event) => (
-            <EventChip key={event.id} event={event} day={day} week={week} onOpen={onOpen} />
+            <EventChip key={event.id + (event.occurrence ?? '')} event={event} day={day} week={week} onOpen={onOpen} />
           ))}
           {shownTasks.map((task) => (
-            <TaskChip key={task.id} task={task} today={today} week={week} onOpen={onOpen} onToggleDone={onToggleDone} />
+            <TaskChip
+              key={task.id + (task.ghost ? task.occurrence : '')}
+              task={task}
+              today={today}
+              week={week}
+              onOpen={onOpen}
+              onToggleDone={onToggleDone}
+            />
           ))}
           {shownReminders.map((r) => (
             <button
@@ -604,11 +620,11 @@ const DayCell = memo(function DayCell({
             // Celular: um ponto por item (até 3), sem texto.
             <span aria-hidden="true" className="flex gap-0.5 px-1 sm:hidden">
               {events.slice(0, 3).map((e) => (
-                <span key={e.id} className="size-1.5 rounded-full bg-violet-500" />
+                <span key={e.id + (e.occurrence ?? '')} className="size-1.5 rounded-full bg-violet-500" />
               ))}
               {tasks.slice(0, Math.max(0, 3 - events.length)).map((task) => (
                 <span
-                  key={task.id}
+                  key={task.id + (task.ghost ? task.occurrence : '')}
                   className={cn('size-1.5 rounded-full', task.status === 'done' ? 'bg-muted-foreground/50' : 'bg-primary')}
                 />
               ))}
@@ -640,19 +656,19 @@ const DayCell = memo(function DayCell({
 })
 
 /** Hook de arrastar para um dia (tarefas e eventos). */
-function useDragToDay(id: string) {
+function useDragToDay(id: string, enabled = true) {
   const ref = useRef<HTMLDivElement | null>(null)
   const [dragging, setDragging] = useState(false)
   useEffect(() => {
     const el = ref.current
-    if (!el) return
+    if (!el || !enabled) return
     return draggable({
       element: el,
       getInitialData: (): CalendarDragData => ({ type: 'calendar-task', taskId: id }),
       onDragStart: () => setDragging(true),
       onDrop: () => setDragging(false),
     })
-  }, [id])
+  }, [id, enabled])
   return { ref, dragging }
 }
 
@@ -663,12 +679,12 @@ const EventChip = memo(function EventChip({
   week,
   onOpen,
 }: {
-  event: Task
+  event: CalendarItem
   day: Date
   week: boolean
   onOpen: (id: string) => void
 }) {
-  const { ref, dragging } = useDragToDay(event.id)
+  const { ref, dragging } = useDragToDay(event.id, !event.recurrence)
   const [now] = useState(() => Date.now())
   const start = event.startAt ? toDate(event.startAt) : null
   // Num evento de vários dias, a hora só aparece no primeiro.
@@ -688,7 +704,8 @@ const EventChip = memo(function EventChip({
         }}
         onDoubleClick={(e) => e.stopPropagation()}
         className={cn(
-          'hidden cursor-grab items-center gap-1 rounded px-1 text-[11px] leading-4 transition-[opacity,background-color] active:cursor-grabbing sm:flex',
+          'hidden items-center gap-1 rounded px-1 text-[11px] leading-4 transition-[opacity,background-color] sm:flex',
+          event.recurrence ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing',
           week && 'py-1 text-xs leading-snug',
           event.allDay
             ? 'bg-violet-500/80 font-medium text-white hover:bg-violet-500'
@@ -700,6 +717,7 @@ const EventChip = memo(function EventChip({
         {!event.allDay && <span className="size-1.5 shrink-0 rounded-full bg-violet-500" />}
         {showTime && <span className="shrink-0 tabular-nums text-muted-foreground">{timeLabel(start!)}</span>}
         <span className={cn('truncate', week && 'whitespace-normal break-words line-clamp-2')}>{event.title}</span>
+        {event.recurrence && <Repeat size={9} className="ml-auto shrink-0 opacity-70" aria-label="Repete" />}
       </div>
     </TaskContextMenu>
   )
@@ -713,13 +731,13 @@ const TaskChip = memo(function TaskChip({
   onOpen,
   onToggleDone,
 }: {
-  task: Task
+  task: CalendarItem
   today: Date
   week: boolean
   onOpen: (id: string) => void
   onToggleDone: (task: Task, origin?: Origin) => void
 }) {
-  const { ref, dragging } = useDragToDay(task.id)
+  const { ref, dragging } = useDragToDay(task.id, !task.ghost && !task.recurrence)
   const done = task.status === 'done'
   const overdue = isOverdue(task, today)
 
@@ -729,14 +747,16 @@ const TaskChip = memo(function TaskChip({
         ref={ref}
         role="button"
         tabIndex={-1}
-        title={task.title}
+        title={task.ghost ? `${task.title} (repetição)` : task.title}
         onClick={(e) => {
           e.stopPropagation()
           onOpen(task.id)
         }}
         onDoubleClick={(e) => e.stopPropagation()}
         className={cn(
-          'hidden cursor-grab items-center gap-1 rounded border-l-2 px-1 text-[11px] leading-4 transition-[opacity,background-color] active:cursor-grabbing sm:flex',
+          'hidden items-center gap-1 rounded border-l-2 px-1 text-[11px] leading-4 transition-[opacity,background-color] sm:flex',
+          task.ghost || task.recurrence ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing',
+          task.ghost && 'border-dashed opacity-45',
           week && 'py-1 text-xs leading-snug',
           PRIORITY_BORDER[Math.min(Math.max(task.priority, 0), 4)],
           done
@@ -749,7 +769,7 @@ const TaskChip = memo(function TaskChip({
           dragging && 'opacity-40'
         )}
       >
-        {week && (
+        {week && !task.ghost && (
           <span onClick={(e) => e.stopPropagation()} className="flex shrink-0">
             <TaskCheckboxLite task={task} onToggleDone={onToggleDone} />
           </span>
@@ -757,6 +777,7 @@ const TaskChip = memo(function TaskChip({
         <span className={cn('truncate', done && 'line-through', week && 'whitespace-normal break-words line-clamp-2')}>
           {task.title}
         </span>
+        {task.recurrence && <Repeat size={9} className="ml-auto shrink-0 opacity-70" aria-label="Repete" />}
       </div>
     </TaskContextMenu>
   )
@@ -773,15 +794,18 @@ function DayPanel({
   onToggleDone,
 }: {
   day: Date
-  tasks: Task[]
-  events: Task[]
+  tasks: CalendarItem[]
+  events: CalendarItem[]
   reminders: NoteReminder[]
   onCreate: (kind: CreateKind, day: Date) => void
   onOpen: (id: string) => void
   onOpenNote: (id: string) => void
   onToggleDone: (task: Task, origin?: Origin) => void
 }) {
-  if (tasks.length === 0 && events.length === 0 && reminders.length === 0) {
+  // Próximas datas de tarefas que repetem: só para ver (a tarefa de verdade está no prazo atual).
+  const ghosts = tasks.filter((t) => t.ghost)
+  const dayTasks = tasks.filter((t) => !t.ghost)
+  if (dayTasks.length === 0 && events.length === 0 && reminders.length === 0 && ghosts.length === 0) {
     return (
       <div className="flex flex-col items-center gap-3 px-6 py-8 text-center">
         <CalendarClock size={22} className="animate-float text-muted-foreground/50" />
@@ -812,16 +836,36 @@ function DayPanel({
           <SectionTitle tone="event" label="Eventos" count={events.length} />
           <ul>
             {events.map((event) => (
-              <EventRow key={event.id} event={event} day={day} onOpen={onOpen} />
+              <EventRow key={event.id + (event.occurrence ?? '')} event={event} day={day} onOpen={onOpen} />
             ))}
           </ul>
         </section>
       )}
-      {tasks.length > 0 && (
+      {ghosts.length > 0 && (
         <section>
-          <SectionTitle label="Tarefas" count={tasks.length} />
+          <SectionTitle label="Repetições" count={ghosts.length} />
           <ul>
-            {tasks.map((task) => (
+            {ghosts.map((task) => (
+              <li key={task.id + task.occurrence}>
+                <button
+                  type="button"
+                  onClick={() => onOpen(task.id)}
+                  title={task.recurrence ? describeRecurrence(task.recurrence, toDate(task.dueAt!)) : undefined}
+                  className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left text-sm text-muted-foreground transition-colors hover:bg-muted/60"
+                >
+                  <Repeat size={14} className="shrink-0" />
+                  <span className="min-w-0 flex-1 truncate">{task.title}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {dayTasks.length > 0 && (
+        <section>
+          <SectionTitle label="Tarefas" count={dayTasks.length} />
+          <ul>
+            {dayTasks.map((task) => (
               <TaskListItem key={task.id} task={task} onOpen={onOpen} onToggleDone={onToggleDone} compact draggableToDay />
             ))}
           </ul>
@@ -849,7 +893,10 @@ function AgendaPanel({
   onOpenNote: (id: string) => void
   onToggleDone: (task: Task, origin?: Origin) => void
 }) {
-  const groups = useMemo(() => agendaGroups(tasks, today, 14, events), [tasks, events, today])
+  const groups = useMemo(
+    () => agendaGroups(tasks, today, 14, expandEvents(events, addDays(today, -62), addDays(today, 15))),
+    [tasks, events, today]
+  )
   const unscheduled = useMemo(() => unscheduledTasks(tasks), [tasks])
   const [showAllUnscheduled, setShowAllUnscheduled] = useState(false)
   const upcomingReminders = useMemo(() => {
@@ -885,7 +932,7 @@ function AgendaPanel({
             />
             <ul>
               {group.events.map((event) => (
-                <EventRow key={event.id} event={event} day={groupDay} onOpen={onOpen} />
+                <EventRow key={event.id + ((event as CalendarItem).occurrence ?? '')} event={event} day={groupDay} onOpen={onOpen} />
               ))}
               {group.tasks.map((task) => (
                 <TaskListItem key={task.id} task={task} onOpen={onOpen} onToggleDone={onToggleDone} compact draggableToDay />
@@ -961,19 +1008,21 @@ function SectionTitle({
 }
 
 /** Evento na lista do painel: horário, faixa colorida, título e local. Arrastável. */
-function EventRow({ event, day, onOpen }: { event: Task; day: Date; onOpen: (id: string) => void }) {
+function EventRow({ event, day, onOpen }: { event: CalendarItem; day: Date; onOpen: (id: string) => void }) {
   const ref = useRef<HTMLLIElement | null>(null)
   const [dragging, setDragging] = useState(false)
+  const repeats = Boolean(event.recurrence)
   useEffect(() => {
     const el = ref.current
-    if (!el) return
+    // Série que repete não se arrasta.
+    if (!el || repeats) return
     return draggable({
       element: el,
       getInitialData: (): CalendarDragData => ({ type: 'calendar-task', taskId: event.id }),
       onDragStart: () => setDragging(true),
       onDrop: () => setDragging(false),
     })
-  }, [event.id])
+  }, [event.id, repeats])
 
   const [now] = useState(() => Date.now())
   const start = event.startAt ? toDate(event.startAt) : null
@@ -982,7 +1031,7 @@ function EventRow({ event, day, onOpen }: { event: Task; day: Date; onOpen: (id:
   const sameDay = start && end && isSameDay(start, end)
 
   return (
-    <li ref={ref} className={cn('cursor-grab active:cursor-grabbing', dragging && 'opacity-40')}>
+    <li ref={ref} className={cn(!repeats && 'cursor-grab active:cursor-grabbing', dragging && 'opacity-40')}>
       <TaskContextMenu task={event}>
         <div
           role="button"
@@ -1011,7 +1060,16 @@ function EventRow({ event, day, onOpen }: { event: Task; day: Date; onOpen: (id:
           </span>
           <span className="w-1 shrink-0 rounded-full bg-violet-500" />
           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <span className="text-sm break-words text-foreground">{event.title}</span>
+            <span className="flex items-center gap-1.5 text-sm break-words text-foreground">
+              {event.title}
+              {repeats && (
+                <Repeat
+                  size={11}
+                  className="shrink-0 text-muted-foreground"
+                  aria-label={describeRecurrence(event.recurrence!, toDate(event.startAt!))}
+                />
+              )}
+            </span>
             {event.location && (
               <span className="flex items-center gap-1 text-xs text-muted-foreground">
                 <MapPin size={11} className="shrink-0" />

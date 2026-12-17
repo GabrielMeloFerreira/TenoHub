@@ -13,7 +13,9 @@ import { cn } from '@/lib/utils'
 import { addDays, atNoon, isSameDay } from '../dates'
 import type { NewTaskInput } from '../hooks/useTasks'
 import { PRIORITY_META } from '../model'
+import type { Recurrence } from '../recurrence'
 import type { TaskColumn } from '../types'
+import RecurrencePicker from './RecurrencePicker'
 
 export type CreateKind = 'task' | 'event'
 
@@ -146,6 +148,8 @@ function CreateForm({
   const [endTime, setEndTime] = useState(() => plusOneHour(isSameDay(eventDay, today) ? nextHour() : '09:00'))
   const [location, setLocation] = useState('')
   const [eventReminder, setEventReminder] = useState<string>('none')
+  // Repetição (tarefa e evento).
+  const [recurrence, setRecurrence] = useState<Recurrence | null>(null)
 
   const ready = title.trim().length > 0
 
@@ -162,6 +166,8 @@ function CreateForm({
         ...(columnId ? { columnId } : {}),
         remindAt: taskReminder,
         description,
+        // Tarefa que repete precisa de uma data de referência: sem prazo, começa hoje.
+        ...(recurrence ? { recurrence, dueAt: due ?? today } : {}),
       })
       return
     }
@@ -177,6 +183,7 @@ function CreateForm({
       location: location.trim(),
       description,
       remindAt: eventRemindAt(eventReminder, allDay, startAt),
+      recurrence,
     })
   }
 
@@ -272,9 +279,15 @@ function CreateForm({
               ))}
             </div>
           </div>
-          <div className="flex flex-col gap-1.5">
-            <span className={fieldLabel}>Lembrete</span>
-            <ReminderPicker variant="field" value={taskReminder} onChange={setTaskReminder} />
+          <div className="grid grid-cols-2 gap-3">
+            <div className="flex flex-col gap-1.5">
+              <span className={fieldLabel}>Lembrete</span>
+              <ReminderPicker variant="field" value={taskReminder} onChange={setTaskReminder} />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <span className={fieldLabel}>Repetir</span>
+              <RecurrencePicker value={recurrence} onChange={setRecurrence} start={due ?? today} />
+            </div>
           </div>
         </>
       ) : (
@@ -345,15 +358,21 @@ function CreateForm({
               className={cn(textInput, 'pl-9')}
             />
           </div>
-          <div className="flex flex-col gap-1.5">
-            <span className={fieldLabel}>Lembrete</span>
-            <Select
-              aria-label="Lembrete"
-              value={eventReminder}
-              onValueChange={setEventReminder}
-              options={(allDay ? ALL_DAY_REMINDERS : EVENT_REMINDERS).map((r) => ({ value: r.value, label: r.label }))}
-              className="w-full"
-            />
+          <div className="grid grid-cols-2 gap-3">
+            <div className="flex flex-col gap-1.5">
+              <span className={fieldLabel}>Lembrete</span>
+              <Select
+                aria-label="Lembrete"
+                value={eventReminder}
+                onValueChange={setEventReminder}
+                options={(allDay ? ALL_DAY_REMINDERS : EVENT_REMINDERS).map((r) => ({ value: r.value, label: r.label }))}
+                className="w-full"
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <span className={fieldLabel}>Repetir</span>
+              <RecurrencePicker value={recurrence} onChange={setRecurrence} start={startDay} />
+            </div>
           </div>
         </>
       )}

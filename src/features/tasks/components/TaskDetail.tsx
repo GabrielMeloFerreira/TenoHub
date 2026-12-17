@@ -15,10 +15,11 @@ import { isReminderPending } from '@/features/reminders/model'
 import { newId } from '@/lib/id'
 import { staggerRef } from '@/lib/stagger'
 import { cn } from '@/lib/utils'
-import { toDate } from '../dates'
+import { atNoon, toDate } from '../dates'
 import { PRIORITY_META } from '../model'
 import type { TaskPatch } from '../query'
 import type { ChecklistItem, Task, TaskColumn } from '../types'
+import RecurrencePicker from './RecurrencePicker'
 import { ChecklistProgress, columnColor, FocusTime } from './TaskBits'
 
 interface TaskDetailProps {
@@ -221,14 +222,30 @@ function TaskForm({
           )}
         </div>
 
-        <div className="flex flex-col gap-2">
-          <span className={fieldLabel}>Lembrete</span>
-          <ReminderPicker
-            variant="field"
-            value={isReminderPending(task) ? toDate(task.remindAt!) : null}
-            onChange={(remindAt) => onUpdate({ remindAt })}
-          />
+        <div className="grid grid-cols-2 gap-3">
+          <div className="flex flex-col gap-2">
+            <span className={fieldLabel}>Lembrete</span>
+            <ReminderPicker
+              variant="field"
+              value={isReminderPending(task) ? toDate(task.remindAt!) : null}
+              onChange={(remindAt) => onUpdate({ remindAt })}
+            />
+          </div>
+          <div className="flex flex-col gap-2">
+            <span className={fieldLabel}>Repetir</span>
+            <RecurrencePicker
+              value={task.recurrence ?? null}
+              // Tarefa que repete precisa de prazo: sem ele, começa hoje.
+              onChange={(recurrence) =>
+                onUpdate(recurrence && !task.dueAt ? { recurrence, dueAt: atNoon(new Date()) } : { recurrence })
+              }
+              start={task.dueAt ? toDate(task.dueAt) : atNoon(new Date())}
+            />
+          </div>
         </div>
+        {task.recurrence && (
+          <p className="-mt-3 text-[11px] text-muted-foreground">Ao concluir, ela volta para a próxima data.</p>
+        )}
 
         <ChecklistEditor checklist={task.checklist} onChange={(checklist) => onUpdate({ checklist })} />
 
