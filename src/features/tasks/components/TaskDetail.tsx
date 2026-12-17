@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { ExternalLink, Flag, GripVertical, Plus, Timer, Trash2, X } from 'lucide-react'
 
+import { confirmAction } from '@/components/ui/confirm-dialog'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { startFocus } from '@/features/focus/store'
 import type { Note } from '@/features/notes/types'
@@ -304,7 +305,12 @@ function TaskForm({
         <button
           type="button"
           onClick={() => {
-            if (confirm(`Excluir a tarefa "${task.title}"?`)) onDelete()
+            void confirmAction({
+              title: 'Excluir a tarefa?',
+              description: `"${task.title}" sai da lista, do quadro e do calendário.`,
+              confirmLabel: 'Excluir tarefa',
+              destructive: true,
+            }).then((ok) => ok && onDelete())
           }}
           className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-destructive hover:bg-destructive/10"
         >

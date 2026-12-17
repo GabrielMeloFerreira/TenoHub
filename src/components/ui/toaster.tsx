@@ -3,6 +3,7 @@
 import { Toast } from '@base-ui/react/toast'
 import { X } from 'lucide-react'
 
+import { ConfirmHost } from '@/components/ui/confirm-dialog'
 import { cn } from '@/lib/utils'
 import { toastManager } from '@/lib/toast'
 
@@ -11,6 +12,7 @@ export default function Toaster({ children }: { children: React.ReactNode }) {
   return (
     <Toast.Provider toastManager={toastManager} limit={3}>
       {children}
+      <ConfirmHost />
       <Toast.Portal>
         <Toast.Viewport className="fixed right-4 bottom-4 z-[100] flex w-[calc(100vw-2rem)] flex-col gap-2 sm:w-[22rem]">
           <ToastList />
