@@ -52,6 +52,8 @@ interface NoteTopBarProps {
   onBack?: () => void
   /** Conteúdo extra antes das ações (ex.: tempo do foco no celular). */
   extra?: React.ReactNode
+  /** Botão das tarefas da nota. */
+  tasksButton?: React.ReactNode
 }
 
 export default function NoteTopBar({
@@ -78,6 +80,7 @@ export default function NoteTopBar({
   onPrint,
   onBack,
   extra,
+  tasksButton,
 }: NoteTopBarProps) {
   const displayTitle = title.trim() || 'Sem título'
 
@@ -120,6 +123,7 @@ export default function NoteTopBar({
 
       <div className="flex shrink-0 items-center gap-0.5">
         {extra}
+        {tasksButton}
         <ReminderPicker value={remindAt} onChange={onSetReminder} />
         <button
           type="button"

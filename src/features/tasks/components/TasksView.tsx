@@ -27,13 +27,12 @@ import type { Automation, AutomationAction, AutomationTrigger } from '../automat
 import { addDays, dayDiff, startOfWeek, toDate } from '../dates'
 import { useFocusSessions, type NewTaskInput } from '../hooks/useTasks'
 import { completionStreak, isOverdue } from '../model'
-import type { ColumnPatch, TaskPatch, UpdateTaskVars } from '../query'
+import type { ColumnPatch, UpdateTaskVars } from '../query'
 import type { Task, TaskColumn, TaskStatus } from '../types'
 import AutomationsPanel from './AutomationsPanel'
 import BoardView from './BoardView'
 import ListView, { type ListGroupBy } from './ListView'
 import QuickAdd from './QuickAdd'
-import TaskDetail from './TaskDetail'
 import TimelineView from './TimelineView'
 
 type Origin = { x: number; y: number }
@@ -48,14 +47,12 @@ export interface TasksViewProps {
   onChangeView: (view: TaskView) => void
   onCreate: (input: NewTaskInput) => void
   onUpdate: (vars: UpdateTaskVars, origin?: Origin) => void
-  onDelete: (id: string) => void
   onCreateColumn: (name: string, category: TaskStatus) => void
   onUpdateColumn: (id: string, patch: ColumnPatch) => void
   onDeleteColumn: (id: string, moveTo: string) => void
   onCreateAutomation: (rule: { trigger: AutomationTrigger; action: AutomationAction }) => void
   onToggleAutomation: (id: string, enabled: boolean) => void
   onDeleteAutomation: (id: string) => void
-  onOpenNote: (noteId: string) => void
 }
 
 const VIEWS: { value: TaskView; label: string; icon: typeof ListTodo }[] = [
@@ -66,8 +63,7 @@ const VIEWS: { value: TaskView; label: string; icon: typeof ListTodo }[] = [
 
 /** Tela de tarefas: Lista (ClickUp), Quadro (Planner) e Cronograma (Gantt). */
 export default function TasksView(props: TasksViewProps) {
-  const { tasks, columns, automations, notes, isPro, view, onChangeView, onCreate, onUpdate, onDelete } = props
-  const openTaskId = useUiStore((s) => s.openTaskId)
+  const { tasks, columns, automations, notes, isPro, view, onChangeView, onCreate, onUpdate } = props
   const setOpenTaskId = useUiStore((s) => s.setOpenTaskId)
   const [automationsOpen, setAutomationsOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -138,15 +134,9 @@ export default function TasksView(props: TasksViewProps) {
     }
   }, [tasks, sessions])
 
-  const openTask = openTaskId ? (tasks.find((t) => t.id === openTaskId) ?? null) : null
-
   const toggleDone = useCallback(
     (task: Task, origin?: Origin) =>
       onUpdate({ id: task.id, status: task.status === 'done' ? 'todo' : 'done' }, origin),
-    [onUpdate]
-  )
-  const updateById = useCallback(
-    (id: string, patch: TaskPatch, origin?: Origin) => onUpdate({ id, ...patch }, origin),
     [onUpdate]
   )
 
@@ -299,19 +289,6 @@ export default function TasksView(props: TasksViewProps) {
         )}
         {view === 'timeline' && <TimelineView tasks={visible} onOpen={setOpenTaskId} onUpdate={onUpdate} />}
       </div>
-
-      <TaskDetail
-        task={openTask}
-        columns={columns}
-        notes={notes}
-        onClose={() => setOpenTaskId(null)}
-        onUpdate={updateById}
-        onDelete={onDelete}
-        onOpenNote={(noteId) => {
-          setOpenTaskId(null)
-          props.onOpenNote(noteId)
-        }}
-      />
 
       <AutomationsPanel
         open={automationsOpen}

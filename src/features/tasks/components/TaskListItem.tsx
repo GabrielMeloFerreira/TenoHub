@@ -1,11 +1,13 @@
 'use client'
 
-import { memo } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
+import { draggable } from '@atlaskit/pragmatic-drag-and-drop/element/adapter'
 import { AlignLeft, FileText } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import type { Task } from '../types'
 import { DueChip, PriorityFlag, ReminderChip, StatusBadge, TaskCheckbox, TaskTitle } from './TaskBits'
+import TaskContextMenu from './TaskContextMenu'
 
 interface TaskListItemProps {
   task: Task
@@ -13,15 +15,34 @@ interface TaskListItemProps {
   onOpen: (id: string) => void
   onToggleDone: (task: Task, origin?: { x: number; y: number }) => void
   compact?: boolean
+  /** Pode ser arrastada para um dia do calendário (remarca o prazo). */
+  draggableToDay?: boolean
 }
 
+/** Dado do arrastar: um dia do calendário aceita e muda o prazo da tarefa. */
+export type CalendarDragData = { type: 'calendar-task'; taskId: string }
+
 /** Linha de tarefa (lista e painel do dia no calendário). Clique abre os detalhes. */
-function TaskListItem({ task, noteTitle, onOpen, onToggleDone, compact = false }: TaskListItemProps) {
+function TaskListItem({ task, noteTitle, onOpen, onToggleDone, compact = false, draggableToDay = false }: TaskListItemProps) {
   const done = task.status === 'done'
   const firstLine = task.description.split('\n')[0]?.trim()
+  const ref = useRef<HTMLLIElement | null>(null)
+  const [dragging, setDragging] = useState(false)
+
+  useEffect(() => {
+    const el = ref.current
+    if (!el || !draggableToDay) return
+    return draggable({
+      element: el,
+      getInitialData: (): CalendarDragData => ({ type: 'calendar-task', taskId: task.id }),
+      onDragStart: () => setDragging(true),
+      onDrop: () => setDragging(false),
+    })
+  }, [draggableToDay, task.id])
 
   return (
-    <li>
+    <li ref={ref} className={cn(draggableToDay && 'cursor-grab active:cursor-grabbing', dragging && 'opacity-40')}>
+      <TaskContextMenu task={task}>
       <div
         role="button"
         tabIndex={0}
@@ -68,6 +89,7 @@ function TaskListItem({ task, noteTitle, onOpen, onToggleDone, compact = false }
           </span>
         </div>
       </div>
+      </TaskContextMenu>
     </li>
   )
 }

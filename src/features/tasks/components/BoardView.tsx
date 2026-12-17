@@ -18,6 +18,7 @@ import {
   Trash2,
 } from 'lucide-react'
 
+import { ColorDot, ColorSelectionRing } from '@/components/ui/color-dot'
 import { confirmAction } from '@/components/ui/confirm-dialog'
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from '@/components/ui/menu'
 import { FOLDER_COLORS, folderColorLabel } from '@/features/folders/colors'
@@ -28,6 +29,7 @@ import type { NewTaskInput } from '../hooks/useTasks'
 import { byBoardOrder, orderAtEnd, orderBetween, STATUS_META } from '../model'
 import type { ColumnPatch, UpdateTaskVars } from '../query'
 import type { Task, TaskColumn, TaskStatus } from '../types'
+import TaskContextMenu from './TaskContextMenu'
 import { ChecklistProgress, columnColor, DueChip, FocusTime, PriorityFlag, ReminderChip, TaskTitle } from './TaskBits'
 
 type CardData = { type: 'task-card'; taskId: string; columnId: string; edge: 'top' | 'bottom' }
@@ -228,7 +230,7 @@ function BoardColumn({
       )}
     >
       <header className="flex items-center gap-2 px-4 pt-3.5 pb-2.5">
-        <span className={cn('size-2.5 shrink-0 rounded-full', color.dot)} />
+        <ColorDot color={color.dot} className="size-2.5" />
         {renaming ? (
           <input
             autoFocus
@@ -295,16 +297,15 @@ function BoardColumn({
                   key={c}
                   aria-label={folderColorLabel[c]}
                   title={folderColorLabel[c]}
+                  // Fica aberto: dá para experimentar as cores e ver a coluna mudar.
+                  closeOnClick={false}
                   onClick={() => onSetColor(c)}
                   className="justify-center p-1"
                 >
-                  <span
-                    className={cn(
-                      'size-3 rounded-full',
-                      columnColor(c).dot,
-                      column.color === c && 'ring-2 ring-foreground/70 ring-offset-1 ring-offset-popover'
-                    )}
-                  />
+                  <span className="relative inline-flex size-4 items-center justify-center">
+                    {column.color === c && <ColorSelectionRing id={`column-color-${column.id}`} />}
+                    <span className={cn('size-3 rounded-full transition-transform duration-150 hover:scale-125 active:scale-90', columnColor(c).dot)} />
+                  </span>
                 </MenuItem>
               ))}
             </div>
@@ -494,6 +495,7 @@ const BoardCard = memo(function BoardCard({
           )}
         />
       )}
+      <TaskContextMenu task={task}>
       <div
         ref={ref}
         role="button"
@@ -532,6 +534,7 @@ const BoardCard = memo(function BoardCard({
           </span>
         )}
       </div>
+      </TaskContextMenu>
     </div>
   )
 })

@@ -1,8 +1,9 @@
 'use client'
 
 import { useState } from 'react'
-import { ExternalLink, Flag, GripVertical, Plus, Timer, Trash2, X } from 'lucide-react'
+import { ExternalLink, FileText, Flag, GripVertical, Plus, Timer, Trash2, Unlink, X } from 'lucide-react'
 
+import { Checkbox } from '@/components/ui/checkbox'
 import { confirmAction } from '@/components/ui/confirm-dialog'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { startFocus } from '@/features/focus/store'
@@ -255,34 +256,33 @@ function TaskForm({
           </div>
         </div>
 
-        <div className="flex flex-col gap-2">
-          <span className={fieldLabel}>Nota vinculada</span>
-          <div className="flex gap-2">
-            <select
-              value={task.noteId ?? ''}
-              onChange={(e) => onUpdate({ noteId: e.target.value || null })}
-              aria-label="Nota vinculada"
-              className={cn(inputClass, 'min-w-0 flex-1')}
-            >
-              <option value="">Nenhuma</option>
-              {notes.map((n) => (
-                <option key={n.id} value={n.id}>
-                  {n.title || 'Sem título'}
-                </option>
-              ))}
-            </select>
-            {linkedNote && (
+        {/* O vínculo nasce na nota (botão "Tarefas" no topo dela); aqui só a origem. */}
+        {linkedNote && (
+          <div className="flex flex-col gap-2">
+            <span className={fieldLabel}>Criada na nota</span>
+            <div className="flex items-center gap-1 rounded-lg border border-border bg-muted/30 py-1 pr-1 pl-3">
+              <FileText size={14} className="shrink-0 text-muted-foreground" />
               <button
                 type="button"
                 onClick={() => onOpenNote(linkedNote.id)}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-border px-3 text-xs text-foreground hover:bg-muted"
+                title="Abrir a nota"
+                className="group/note flex min-w-0 flex-1 items-center gap-1.5 py-1 text-left text-sm text-foreground"
               >
-                <ExternalLink size={12} />
-                Abrir
+                <span className="truncate group-hover/note:underline">{linkedNote.title || 'Sem título'}</span>
+                <ExternalLink size={12} className="shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover/note:opacity-100" />
               </button>
-            )}
+              <button
+                type="button"
+                onClick={() => onUpdate({ noteId: null })}
+                title="Desvincular da nota"
+                aria-label="Desvincular da nota"
+                className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+              >
+                <Unlink size={13} />
+              </button>
+            </div>
           </div>
-        </div>
+        )}
 
         <label className="flex flex-col gap-2">
           <span className={fieldLabel}>Descrição</span>
@@ -350,12 +350,11 @@ function ChecklistEditor({
           {checklist.map((item) => (
             <li key={item.id} className="group flex items-center gap-2 rounded-lg px-1.5 py-1 hover:bg-muted/50">
               <GripVertical size={12} className="shrink-0 text-muted-foreground/40" aria-hidden="true" />
-              <input
-                type="checkbox"
+              <Checkbox
+                tone="emerald"
                 checked={item.done}
-                onChange={() => onChange(checklist.map((i) => (i.id === item.id ? { ...i, done: !i.done } : i)))}
+                onCheckedChange={(done) => onChange(checklist.map((i) => (i.id === item.id ? { ...i, done } : i)))}
                 aria-label={item.text}
-                className="size-4 shrink-0 accent-emerald-500"
               />
               <input
                 defaultValue={item.text}

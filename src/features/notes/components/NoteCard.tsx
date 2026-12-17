@@ -10,6 +10,7 @@ import { useHydrated } from '@/lib/use-hydrated'
 import { cn } from '@/lib/utils'
 import type { Note } from '../types'
 import { formatRelativePast, previewFromDoc } from '../utils'
+import NoteContextMenu from './NoteContextMenu'
 
 interface NoteCardProps {
   note: Note
@@ -52,6 +53,7 @@ function NoteCard({ note, isSelected, onSelect, snippet, draggableCard = true, v
   }, [note.content])
 
   return (
+    <NoteContextMenu note={note}>
     <button
       ref={ref}
       type="button"
@@ -92,6 +94,7 @@ function NoteCard({ note, isSelected, onSelect, snippet, draggableCard = true, v
       </span>
       <span className="text-[11px] text-muted-foreground/70">{formatRelativePast(note.updatedAt)}</span>
     </button>
+    </NoteContextMenu>
   )
 }
 

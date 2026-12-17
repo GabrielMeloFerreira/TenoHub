@@ -1,6 +1,7 @@
 'use client'
 
 import { Menu as MenuPrimitive } from '@base-ui/react/menu'
+import { ChevronRight } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 
@@ -67,4 +68,37 @@ function MenuLabel({ className, ...props }: React.ComponentProps<'div'>) {
   )
 }
 
-export { Menu, MenuTrigger, MenuContent, MenuItem, MenuSeparator, MenuLabel }
+/** Submenu (ex.: "Mover para pasta ›"). Funciona no menu suspenso e no de botão direito. */
+const MenuSubmenu = MenuPrimitive.SubmenuRoot
+
+function MenuSubmenuTrigger({ className, children, ...props }: MenuPrimitive.SubmenuTrigger.Props) {
+  return (
+    <MenuPrimitive.SubmenuTrigger
+      className={cn(
+        'flex cursor-default items-center gap-2 rounded px-2 py-1.5 outline-none select-none',
+        'data-highlighted:bg-muted data-popup-open:bg-muted data-disabled:opacity-50 [&_svg]:size-3.5 [&_svg]:shrink-0 [&_svg]:text-muted-foreground',
+        className
+      )}
+      {...props}
+    >
+      {children}
+      <ChevronRight className="ml-auto" />
+    </MenuPrimitive.SubmenuTrigger>
+  )
+}
+
+function MenuSubContent(props: React.ComponentProps<typeof MenuContent>) {
+  return <MenuContent side="inline-end" align="start" sideOffset={2} {...props} />
+}
+
+export {
+  Menu,
+  MenuTrigger,
+  MenuContent,
+  MenuItem,
+  MenuSeparator,
+  MenuLabel,
+  MenuSubmenu,
+  MenuSubmenuTrigger,
+  MenuSubContent,
+}
