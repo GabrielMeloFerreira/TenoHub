@@ -3,11 +3,14 @@ import type { JSONContent } from '@tiptap/react'
 
 import { ActionError, unwrap } from '@/lib/action-result'
 import { apiGet } from '@/lib/api'
+import { hasAnyPendingWrites } from '@/lib/pending-writes'
+import { applyDelta, nextSince, saveCursor, syncUrl, type SyncPage } from '@/lib/sync'
 import { deepEqual } from '@/lib/deep-equal'
 import { newId } from '@/lib/id'
 import { mutate } from '@/lib/mutate'
 import { mutationKeys, queryKeys } from '@/lib/query-keys'
 import { toast } from '@/lib/toast'
+import * as reminderActions from '@/features/reminders/server/actions'
 import * as noteActions from './server/actions'
 import { mergeNotes } from './sync/merge'
 import { hasPendingWrites, markWritten } from './sync/pending'
@@ -18,6 +21,9 @@ import { titleFromDoc, withTitleSuffix } from './utils'
 export type CreateNoteVars = Note
 export type UpdateContentVars = { id: string; content: JSONContent }
 export type SetFlagsVars = { id: string; isFavorite?: boolean; isPinned?: boolean }
+export type SetShareVars = { id: string; shareToken: string | null }
+export type SetReminderVars = { id: string; remindAt: Date | null }
+export type MarkRemindedVars = { id: string; remindAt: Date }
 export type MoveNoteVars = { id: string; folderId: string | null }
 export type NoteIdVars = { id: string }
 
@@ -47,11 +53,29 @@ function setTrash(qc: QueryClient, update: (prev: Note[]) => Note[]) {
   qc.setQueryData<Note[]>(trashKey, (prev = []) => update(prev))
 }
 
-/** queryFn da lista: busca no servidor e junta com o que ainda não sincronizou. */
+/**
+ * queryFn da lista: busca no servidor e junta com o que ainda não sincronizou.
+ * Incremental (lib/sync.ts): depois da primeira vez, só o que mudou desde o cursor.
+ */
 export async function fetchNotes(qc: QueryClient, signal?: AbortSignal): Promise<Note[]> {
   const startedAt = Date.now()
-  const server = await apiGet<Note[]>('/api/notes', signal)
-  return mergeNotes(server, getList(qc), (id) => hasPendingWrites(qc, id, startedAt))
+  const keepLocal = (id: string) => hasPendingWrites(qc, id, startedAt)
+
+  const since = nextSince('notes')
+  if (since) {
+    const page = await apiGet<SyncPage<Note>>(syncUrl('/api/notes', since), signal)
+    const merged = applyDelta(getList(qc), page.rows, keepLocal, (mine, remote) => mine.version > remote.version)
+    // A contagem confere (ou há escrita pendente que explica a diferença): pronto.
+    // Senão algo escapou do delta (ex.: nota apagada de vez com este aparelho offline).
+    if (merged.length === page.total || hasAnyPendingWrites(qc, 'notes', startedAt)) {
+      saveCursor('notes', page)
+      return merged
+    }
+  }
+
+  const page = await apiGet<SyncPage<Note>>(syncUrl('/api/notes', null), signal)
+  saveCursor('notes', page)
+  return mergeNotes(page.rows, getList(qc), keepLocal)
 }
 
 export function fetchTrash(signal?: AbortSignal): Promise<Note[]> {
@@ -70,9 +94,13 @@ export function buildNote(fields: Partial<Note> & { content: JSONContent }): Not
     wordCount: 0,
     isPinned: false,
     isFavorite: false,
+    shareToken: null,
+    remindAt: null,
+    remindedAt: null,
     version: 1,
     createdAt: now,
     updatedAt: now,
+    changedAt: now,
     deletedAt: null,
     ...fields,
   }
@@ -213,6 +241,46 @@ export function registerNoteMutations(qc: QueryClient) {
       patchNote(qc, id, patch)
     },
     onSettled: (_d, _e, { id }) => markWritten(id),
+  })
+
+  qc.setMutationDefaults(mutationKeys.notes.setShare, {
+    mutationFn: async ({ id, shareToken }: SetShareVars) =>
+      unwrap(await noteActions.setNoteShare({ id, shareToken })),
+    onMutate: async ({ id, shareToken }: SetShareVars) => {
+      await qc.cancelQueries({ queryKey: listKey })
+      const before = getList(qc).find((n) => n.id === id)
+      patchNote(qc, id, { shareToken })
+      return { previous: before?.shareToken ?? null }
+    },
+    onError: (_e, { id }, ctx) => {
+      if (ctx) patchNote(qc, id, { shareToken: ctx.previous })
+    },
+    onSettled: (_d, _e, { id }) => markWritten(id),
+    meta: { errorMessage: 'Não foi possível atualizar o link da nota.' },
+  })
+
+  qc.setMutationDefaults(mutationKeys.notes.setReminder, {
+    mutationFn: async ({ id, remindAt }: SetReminderVars) =>
+      unwrap(await noteActions.setNoteReminder({ id, remindAt })),
+    onMutate: async ({ id, remindAt }: SetReminderVars) => {
+      await qc.cancelQueries({ queryKey: listKey })
+      const before = getList(qc).find((n) => n.id === id)
+      patchNote(qc, id, { remindAt, remindedAt: null })
+      return { before }
+    },
+    onError: (_e, { id }, ctx) => {
+      if (ctx?.before) patchNote(qc, id, { remindAt: ctx.before.remindAt, remindedAt: ctx.before.remindedAt })
+    },
+    onSettled: (_d, _e, { id }) => markWritten(id),
+    meta: { errorMessage: 'Não foi possível salvar o lembrete.' },
+  })
+
+  // Lembrete mostrado sem rede: avisa o servidor depois (o cache local já está marcado).
+  qc.setMutationDefaults(mutationKeys.notes.markReminded, {
+    mutationFn: async ({ id, remindAt }: MarkRemindedVars) =>
+      unwrap(await reminderActions.markReminded({ kind: 'note', id, remindAt })),
+    onSettled: (_d, _e, { id }) => markWritten(id),
+    meta: { handlesErrors: true },
   })
 
   qc.setMutationDefaults(mutationKeys.notes.move, {

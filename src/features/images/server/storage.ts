@@ -1,5 +1,6 @@
 import 'server-only'
 
+import { createClient as createServiceClient } from '@supabase/supabase-js'
 import { and, eq, or, sql } from 'drizzle-orm'
 import type { JSONContent } from '@tiptap/react'
 
@@ -19,6 +20,23 @@ export async function signedImageUrl(userId: string, id: string, seconds: number
   const { data, error } = await supabase.storage
     .from(IMAGE_BUCKET)
     .createSignedUrl(imageObjectPath(userId, id), seconds)
+  return error || !data ? null : data.signedUrl
+}
+
+/**
+ * URL assinada de uma imagem de OUTRO usuário (nota compartilhada por link, vista por
+ * quem não está logado). Exige SUPABASE_SERVICE_ROLE_KEY, que passa por cima das regras
+ * do bucket: chame só depois de conferir que a imagem está na nota compartilhada.
+ * Sem a chave, devolve null (a imagem não aparece no link).
+ */
+export async function signedSharedImageUrl(ownerId: string, id: string, seconds: number): Promise<string | null> {
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL
+  if (!key || !url) return null
+  const supabase = createServiceClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } })
+  const { data, error } = await supabase.storage
+    .from(IMAGE_BUCKET)
+    .createSignedUrl(imageObjectPath(ownerId, id), seconds)
   return error || !data ? null : data.signedUrl
 }
 

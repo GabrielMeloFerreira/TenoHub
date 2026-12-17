@@ -1,10 +1,11 @@
 'use client'
 
-import { useState, useTransition } from 'react'
-import { Check, CreditCard, Lock, Minus, QrCode, ShieldCheck, Sparkles } from 'lucide-react'
+import { useEffect, useState, useTransition } from 'react'
+import { useRouter } from 'next/navigation'
+import { Check, CreditCard, ExternalLink, Info, Lock, Minus, QrCode, ShieldCheck, Sparkles, X } from 'lucide-react'
 
 import ProBadge from '@/features/appearance/components/ProBadge'
-import type { PlanInfo } from '@/lib/plan'
+import type { BillingInfo, PlanInfo } from '@/lib/plan'
 import { cn } from '@/lib/utils'
 import {
   BILLING_CYCLES,
@@ -20,19 +21,28 @@ import {
   type BillingCycle,
   type PaymentMethod,
 } from '../catalog'
-import { startCheckout } from '../server/actions'
+import { openBillingPortal, startCheckout } from '../server/actions'
+
+export type CheckoutReturn = 'sucesso' | 'cancelado'
 
 interface ProViewProps {
   plan: PlanInfo
+  billing: BillingInfo
+  /** Voltando da página de pagamento do Stripe (?checkout=…). */
+  checkoutReturn?: CheckoutReturn | null
+  onDismissCheckoutReturn?: () => void
   /** Leva às configurações, onde dá para ver os temas Pro em prévia. */
   onTryThemes: () => void
 }
 
+const longDate = (date: Date) =>
+  new Date(date).toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', year: 'numeric' })
+
 /**
- * Tela do Tenohub Pro: escolha do plano, forma de pagamento e resumo.
- * O pagamento em si ainda não existe — ver `startCheckout`.
+ * Tela do Tenohub Pro: escolha do plano, forma de pagamento e resumo. O pagamento é na
+ * página do Stripe (startCheckout); a volta cai aqui com ?checkout=sucesso|cancelado.
  */
-export default function ProView({ plan, onTryThemes }: ProViewProps) {
+export default function ProView({ plan, billing, checkoutReturn, onDismissCheckoutReturn, onTryThemes }: ProViewProps) {
   const paying = plan.tier === 'pro' && plan.trialDaysLeft === null
   const trialing = plan.tier === 'pro' && plan.trialDaysLeft !== null
 
@@ -41,8 +51,29 @@ export default function ProView({ plan, onTryThemes }: ProViewProps) {
       <div className="mx-auto w-full max-w-5xl px-4 py-6 md:px-8 md:py-8">
         <Hero />
 
+        {checkoutReturn && (
+          <CheckoutReturnBanner status={checkoutReturn} paying={paying} onDismiss={onDismissCheckoutReturn} />
+        )}
+
         {paying ? (
-          <StatusCard title="Você é Pro" text="Obrigado por apoiar o Tenohub! Todos os recursos Pro estão liberados." />
+          billing.method === 'card' ? (
+            <StatusCard
+              title="Você é Pro"
+              text={`Assinatura no cartão${billing.periodEnd ? `, renova em ${longDate(billing.periodEnd)}` : ''}. Obrigado por apoiar o Tenohub!`}
+            >
+              <ManageButton />
+            </StatusCard>
+          ) : billing.method === 'pix' ? (
+            <>
+              <StatusCard
+                title="Você é Pro"
+                text={`Pago com Pix${billing.periodEnd ? `, vale até ${longDate(billing.periodEnd)}` : ''}. Para continuar depois disso, pague outro período: ele soma ao que falta.`}
+              />
+              <Checkout enabled={billing.enabled} onlyPix />
+            </>
+          ) : (
+            <StatusCard title="Você é Pro" text="Obrigado por apoiar o Tenohub! Todos os recursos Pro estão liberados." />
+          )
         ) : (
           <>
             {trialing && (
@@ -51,7 +82,7 @@ export default function ProView({ plan, onTryThemes }: ProViewProps) {
                 text="Assine para continuar com os recursos Pro quando o teste acabar."
               />
             )}
-            <Checkout />
+            <Checkout enabled={billing.enabled} />
           </>
         )}
 
@@ -99,14 +130,109 @@ function Hero() {
   )
 }
 
-function StatusCard({ title, text }: { title: string; text: string }) {
+function StatusCard({ title, text, children }: { title: string; text: string; children?: React.ReactNode }) {
   return (
-    <div role="status" className="mt-6 flex items-start gap-3 rounded-xl border border-primary/40 bg-primary/5 p-4">
+    <div role="status" className="mt-6 flex flex-wrap items-start gap-3 rounded-xl border border-primary/40 bg-primary/5 p-4">
       <ProBadge className="mt-0.5" />
-      <div className="text-sm">
+      <div className="min-w-0 flex-1 text-sm">
         <p className="font-medium text-foreground">{title}</p>
         <p className="mt-0.5 text-muted-foreground">{text}</p>
       </div>
+      {children}
+    </div>
+  )
+}
+
+/** Portal de cobrança do Stripe (trocar cartão, faturas, cancelar). */
+function ManageButton() {
+  const [pending, startTransition] = useTransition()
+  const [error, setError] = useState<string | null>(null)
+  return (
+    <div className="flex flex-col items-end gap-1">
+      <button
+        type="button"
+        disabled={pending}
+        onClick={() =>
+          startTransition(async () => {
+            setError(null)
+            try {
+              const result = await openBillingPortal()
+              if (result.ok) window.location.assign(result.url)
+              else setError(result.message)
+            } catch {
+              setError('Não foi possível falar com o servidor.')
+            }
+          })
+        }
+        className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted disabled:opacity-60"
+      >
+        <ExternalLink size={13} />
+        {pending ? 'Abrindo…' : 'Gerenciar assinatura'}
+      </button>
+      {error && <p className="text-xs text-destructive">{error}</p>}
+    </div>
+  )
+}
+
+/**
+ * Volta do Stripe. Sucesso: o webhook pode levar alguns segundos (no Pix, até o banco
+ * confirmar), então recarrega o plano do servidor algumas vezes até virar Pro.
+ */
+function CheckoutReturnBanner({
+  status,
+  paying,
+  onDismiss,
+}: {
+  status: CheckoutReturn
+  paying: boolean
+  onDismiss?: () => void
+}) {
+  const router = useRouter()
+  const [attempts, setAttempts] = useState(0)
+  const waiting = status === 'sucesso' && !paying && attempts < 15
+
+  useEffect(() => {
+    if (!waiting) return
+    const timer = setTimeout(() => {
+      router.refresh()
+      setAttempts((n) => n + 1)
+    }, 3000)
+    return () => clearTimeout(timer)
+  }, [waiting, attempts, router])
+
+  const [title, text] =
+    status === 'cancelado'
+      ? ['Pagamento cancelado', 'Nada foi cobrado. Você pode tentar de novo quando quiser.']
+      : paying
+        ? ['Pronto, você é Pro! 🎉', 'Os temas Pro, a cor de destaque e as automações ilimitadas já estão liberados.']
+        : waiting
+          ? ['Pagamento recebido, liberando o Pro…', 'Isso leva alguns segundos (no Pix, até o banco confirmar).']
+          : ['Ainda confirmando o pagamento', 'Assim que o Stripe confirmar, o Pro é liberado — pode fechar esta tela. Se demorar, fale com a gente.']
+
+  return (
+    <div
+      role="status"
+      className={cn(
+        'mt-6 flex animate-rise items-start gap-3 rounded-xl border p-4 text-sm',
+        status === 'cancelado' ? 'border-border bg-muted/40' : 'border-emerald-500/40 bg-emerald-500/5'
+      )}
+    >
+      {status === 'sucesso' && !paying && waiting ? (
+        <span className="mt-1 size-3 shrink-0 animate-spin rounded-full border-2 border-emerald-500 border-t-transparent" />
+      ) : status === 'cancelado' ? (
+        <Info size={16} className="mt-0.5 shrink-0 text-muted-foreground" />
+      ) : (
+        <Check size={16} className="mt-0.5 shrink-0 text-emerald-500" />
+      )}
+      <div className="min-w-0 flex-1">
+        <p className="font-medium text-foreground">{title}</p>
+        <p className="mt-0.5 text-muted-foreground">{text}</p>
+      </div>
+      {onDismiss && (
+        <button type="button" onClick={onDismiss} aria-label="Fechar aviso" className="rounded p-0.5 text-muted-foreground hover:text-foreground">
+          <X size={14} />
+        </button>
+      )}
     </div>
   )
 }
@@ -157,18 +283,18 @@ const METHOD_INFO: Record<PaymentMethod, { icon: typeof CreditCard; hint: string
   card: {
     icon: CreditCard,
     hint: 'Renova automaticamente',
-    form: 'Aqui vai aparecer o formulário seguro do provedor de pagamento para você informar o cartão.',
+    form: 'Você vai para a página segura do Stripe para informar o cartão. A assinatura renova sozinha; cancele quando quiser em "Gerenciar assinatura".',
   },
   pix: {
     icon: QrCode,
     hint: 'Pague pelo app do banco',
-    form: 'Aqui vai aparecer o QR Code do Pix, com o código copia e cola.',
+    form: 'Você vai para a página segura do Stripe com o QR Code e o copia e cola. O Pix vale pelo período escolhido, sem renovação automática: perto do fim, é só pagar outro.',
   },
 }
 
-function Checkout() {
+function Checkout({ enabled, onlyPix = false }: { enabled: boolean; onlyPix?: boolean }) {
   const [cycle, setCycle] = useState<BillingCycle>('yearly')
-  const [method, setMethod] = useState<PaymentMethod>('card')
+  const [method, setMethod] = useState<PaymentMethod>(onlyPix ? 'pix' : 'card')
   const [notice, setNotice] = useState<string | null>(null)
   const [pending, startTransition] = useTransition()
 
@@ -185,7 +311,9 @@ function Checkout() {
     startTransition(async () => {
       try {
         const result = await startCheckout({ cycle, method })
-        if (!result.ok) setNotice(result.message)
+        // Página de pagamento do Stripe; a volta cai em /?tela=pro&checkout=…
+        if (result.ok) window.location.assign(result.url)
+        else setNotice(result.message)
       } catch {
         setNotice('Não foi possível falar com o servidor. Verifique a conexão e tente de novo.')
       }
@@ -226,7 +354,7 @@ function Checkout() {
         <fieldset>
           <StepTitle n={2}>Forma de pagamento</StepTitle>
           <div className="grid gap-3 sm:grid-cols-2">
-            {PAYMENT_METHODS.map((m) => {
+            {PAYMENT_METHODS.filter((m) => !onlyPix || m === 'pix').map((m) => {
               const { icon: Icon, hint } = METHOD_INFO[m]
               return (
                 <OptionCard key={m} name="method" value={m} checked={method === m} onSelect={() => choose(setMethod, m)}>
@@ -244,13 +372,15 @@ function Checkout() {
         <fieldset>
           <StepTitle n={3}>
             Pagamento
-            <span className="rounded-full border border-border px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
-              em breve
-            </span>
+            {!enabled && (
+              <span className="rounded-full border border-border px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                em breve
+              </span>
+            )}
           </StepTitle>
           <div className="flex items-start gap-3 rounded-xl border border-dashed border-border bg-muted/30 px-4 py-5 text-sm text-muted-foreground">
             <Lock size={16} className="mt-0.5 shrink-0" />
-            <p>{METHOD_INFO[method].form}</p>
+            <p>{enabled ? METHOD_INFO[method].form : 'O pagamento ainda está sendo configurado.'}</p>
           </div>
         </fieldset>
       </div>
@@ -280,7 +410,9 @@ function Checkout() {
           <span className="text-2xl font-semibold">{formatBRL(price.totalCents)}</span>
         </div>
         <p className="mt-1 text-xs text-muted-foreground">
-          {cycle === 'yearly' ? 'Cobrado uma vez por ano.' : 'Cobrado todo mês.'} Cancele quando quiser.
+          {method === 'pix'
+            ? `Pagamento único: libera ${cycle === 'yearly' ? '12 meses' : '1 mês'} de Pro.`
+            : `${cycle === 'yearly' ? 'Cobrado uma vez por ano.' : 'Cobrado todo mês.'} Cancele quando quiser.`}
         </p>
 
         <button
@@ -289,7 +421,11 @@ function Checkout() {
           disabled={pending}
           className="mt-5 w-full rounded-md bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-sm hover:opacity-90 disabled:opacity-60"
         >
-          {pending ? 'Aguarde…' : `Assinar por ${formatBRL(price.totalCents)}`}
+          {pending
+            ? 'Abrindo o pagamento…'
+            : method === 'pix'
+              ? `Pagar ${formatBRL(price.totalCents)} com Pix`
+              : `Assinar por ${formatBRL(price.totalCents)}`}
         </button>
 
         {notice && (
@@ -300,7 +436,9 @@ function Checkout() {
 
         <p className="mt-4 flex items-start gap-1.5 text-[11px] leading-snug text-muted-foreground">
           <ShieldCheck size={13} className="mt-px shrink-0" />
-          O pagamento ainda está sendo integrado: por enquanto nenhuma cobrança é feita.
+          {enabled
+            ? 'Pagamento processado pelo Stripe. O Tenohub não vê nem guarda os dados do seu cartão.'
+            : 'O pagamento ainda está sendo integrado: por enquanto nenhuma cobrança é feita.'}
         </p>
       </aside>
     </div>

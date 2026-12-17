@@ -61,7 +61,7 @@ export default function FocusPanel({ compact = false }: { compact?: boolean }) {
     return (
       <span
         className={cn(
-          'ml-auto inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium tabular-nums',
+          'ml-auto inline-flex animate-appear items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium tabular-nums',
           paused ? 'bg-muted text-muted-foreground' : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
         )}
         aria-label={`Foco: ${formatClock(remaining)} restantes`}
@@ -73,7 +73,8 @@ export default function FocusPanel({ compact = false }: { compact?: boolean }) {
   }
 
   return (
-    <div className="mx-2 mb-1 overflow-hidden rounded-xl border border-border bg-card shadow-xs">
+    // Entra subindo quando a sessão começa (como o painel de voz do Discord).
+    <div className="mx-2 mb-1 animate-rise overflow-hidden rounded-xl border border-border bg-card shadow-xs">
       <div className="h-0.5 bg-muted">
         <div className="h-full bg-emerald-500 transition-[width] duration-1000" style={{ width: `${progress * 100}%` }} />
       </div>

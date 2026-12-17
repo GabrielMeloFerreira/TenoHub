@@ -5,7 +5,7 @@ import { AlignLeft, FileText } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import type { Task } from '../types'
-import { DueChip, PriorityFlag, StatusBadge, TaskCheckbox } from './TaskBits'
+import { DueChip, PriorityFlag, ReminderChip, StatusBadge, TaskCheckbox, TaskTitle } from './TaskBits'
 
 interface TaskListItemProps {
   task: Task
@@ -44,11 +44,11 @@ function TaskListItem({ task, noteTitle, onOpen, onToggleDone, compact = false }
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <span
             className={cn(
-              'text-sm break-words',
-              done ? 'text-muted-foreground line-through' : 'text-foreground'
+              'text-sm break-words transition-colors duration-200',
+              done ? 'text-muted-foreground' : 'text-foreground'
             )}
           >
-            {task.title}
+            <TaskTitle title={task.title} done={done} />
           </span>
           {!compact && firstLine && (
             <span className="line-clamp-1 text-xs text-muted-foreground">{firstLine}</span>
@@ -57,6 +57,7 @@ function TaskListItem({ task, noteTitle, onOpen, onToggleDone, compact = false }
             <StatusBadge status={task.status} />
             {!done && <DueChip task={task} />}
             <PriorityFlag priority={task.priority} withLabel={!compact} />
+            <ReminderChip task={task} />
             {noteTitle !== undefined && task.noteId && (
               <span className="inline-flex max-w-[12rem] items-center gap-1 truncate text-[11px] text-muted-foreground">
                 <FileText size={11} className="shrink-0" />

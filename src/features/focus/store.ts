@@ -2,6 +2,7 @@ import type { QueryClient } from '@tanstack/react-query'
 
 import { newId } from '@/lib/id'
 import { mutate } from '@/lib/mutate'
+import { requestNotificationPermission, showSystemNotification } from '@/lib/notifications'
 import { mutationKeys } from '@/lib/query-keys'
 import { toast } from '@/lib/toast'
 
@@ -73,9 +74,7 @@ export function formatClock(ms: number) {
 }
 
 export function startFocus(task: { id: string; title: string } | null, minutes: number) {
-  if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
-    void Notification.requestPermission().catch(() => undefined)
-  }
+  void requestNotificationPermission()
   set({
     taskId: task?.id ?? null,
     taskTitle: task?.title ?? 'Foco livre',
@@ -122,18 +121,5 @@ export function completeFocus(qc: QueryClient) {
   const title = `Foco concluído: ${s.durationMin} min`
   const body = s.taskId ? `Em "${s.taskTitle}". Hora de uma pausa.` : 'Hora de uma pausa.'
   toast(title, { description: body, timeout: 10_000 })
-  if (typeof Notification !== 'undefined' && Notification.permission === 'granted' && document.hidden) {
-    const options = { body, icon: '/icons/icon-192.png', badge: '/icons/icon-192.png', tag: 'tenohub-focus' }
-    // No celular (app instalado) a notificação precisa sair pelo service worker.
-    const viaWorker = navigator.serviceWorker?.controller
-      ? navigator.serviceWorker.ready.then((reg) => reg.showNotification(title, options))
-      : Promise.reject(new Error('sem service worker'))
-    viaWorker.catch(() => {
-      try {
-        new Notification(title, options)
-      } catch {
-        // sem suporte a notificações aqui
-      }
-    })
-  }
+  if (document.hidden) showSystemNotification(title, { body, tag: 'tenohub-focus' })
 }

@@ -40,8 +40,25 @@ export const moveNoteSchema = z.object({
 
 export const noteIdSchema = z.object({ id: z.uuid() })
 
+/** 16 bytes aleatórios em base64url (ver share.ts). */
+export const SHARE_TOKEN_RE = /^[A-Za-z0-9_-]{22}$/
+
+export const setNoteShareSchema = z.object({
+  id: z.uuid(),
+  /** Token novo para compartilhar; null para parar de compartilhar. */
+  shareToken: z.string().regex(SHARE_TOKEN_RE, 'Link inválido.').nullable(),
+})
+
 export type CreateNoteInput = z.input<typeof createNoteSchema>
 export type UpdateNoteContentInput = z.input<typeof updateNoteContentSchema>
 export type SetNoteFlagsInput = z.input<typeof setNoteFlagsSchema>
 export type MoveNoteInput = z.input<typeof moveNoteSchema>
+export const setNoteReminderSchema = z.object({
+  id: z.uuid(),
+  /** Quando avisar; null remove o lembrete. */
+  remindAt: z.date().nullable(),
+})
+
 export type NoteIdInput = z.input<typeof noteIdSchema>
+export type SetNoteReminderInput = z.input<typeof setNoteReminderSchema>
+export type SetNoteShareInput = z.input<typeof setNoteShareSchema>

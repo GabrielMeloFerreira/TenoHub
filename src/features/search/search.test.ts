@@ -15,10 +15,14 @@ function note(id: string, title: string, body: string, updatedAt = '2026-01-01')
     wordCount: 0,
     isPinned: false,
     isFavorite: false,
+    shareToken: null,
+    remindAt: null,
+    remindedAt: null,
     version: 1,
     createdAt: new Date(updatedAt),
     updatedAt: new Date(updatedAt),
     deletedAt: null,
+    changedAt: new Date(0),
   }
 }
 

@@ -7,7 +7,10 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/
 import { startFocus } from '@/features/focus/store'
 import type { Note } from '@/features/notes/types'
 import { formatShortDate } from '@/features/notes/utils'
+import ReminderPicker from '@/features/reminders/components/ReminderPicker'
+import { isReminderPending } from '@/features/reminders/model'
 import { newId } from '@/lib/id'
+import { staggerRef } from '@/lib/stagger'
 import { cn } from '@/lib/utils'
 import { fromDateInputValue, toDate, toDateInputValue } from '../dates'
 import { PRIORITY_META } from '../model'
@@ -217,6 +220,15 @@ function TaskForm({
           )}
         </div>
 
+        <div className="flex flex-col gap-2">
+          <span className={fieldLabel}>Lembrete</span>
+          <ReminderPicker
+            variant="field"
+            value={isReminderPending(task) ? toDate(task.remindAt!) : null}
+            onChange={(remindAt) => onUpdate({ remindAt })}
+          />
+        </div>
+
         <ChecklistEditor checklist={task.checklist} onChange={(checklist) => onUpdate({ checklist })} />
 
         <div className="flex flex-col gap-2">
@@ -328,7 +340,7 @@ function ChecklistEditor({
         <ChecklistProgress checklist={checklist} bar />
       </span>
       {checklist.length > 0 && (
-        <ul className="flex flex-col gap-0.5">
+        <ul ref={staggerRef} data-entering="" className="stagger flex flex-col gap-0.5">
           {checklist.map((item) => (
             <li key={item.id} className="group flex items-center gap-2 rounded-lg px-1.5 py-1 hover:bg-muted/50">
               <GripVertical size={12} className="shrink-0 text-muted-foreground/40" aria-hidden="true" />
@@ -349,7 +361,7 @@ function ChecklistEditor({
                 }}
                 aria-label="Texto do item"
                 className={cn(
-                  'min-w-0 flex-1 bg-transparent text-sm outline-none',
+                  'min-w-0 flex-1 bg-transparent text-sm outline-none transition-colors duration-200',
                   item.done ? 'text-muted-foreground line-through' : 'text-foreground'
                 )}
               />

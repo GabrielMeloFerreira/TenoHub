@@ -1,0 +1,153 @@
+import { eq } from 'drizzle-orm'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { createNote, setNoteReminder, trashNote } from '@/features/notes/server/actions'
+import { docFromTitleAndText } from '@/features/notes/utils'
+import { claimReminder, deletePushSubscription, markReminded, savePushSubscription } from '@/features/reminders/server/actions'
+import { claimDueReminders, sendDueReminders } from '@/features/reminders/server/push'
+import { createTask, updateTask } from '@/features/tasks/server/actions'
+import { ensureDefaultColumns } from '@/features/tasks/server/queries'
+import { GET as cron } from '@/app/api/cron/reminders/route'
+import { newId } from '@/lib/id'
+import { db } from '@/server/db'
+import { notes, pushSubscriptions, tasks } from '@/server/db/schema'
+import { signInAs } from './auth-state'
+import { ALICE, BOB, hasTestDb, resetDb } from './db'
+
+const sent = vi.hoisted(() => ({ calls: [] as { endpoint: string; payload: string }[], fail: new Map<string, number>() }))
+vi.mock('web-push', () => ({
+  default: {
+    setVapidDetails: () => undefined,
+    sendNotification: async (sub: { endpoint: string }, payload: string) => {
+      const status = sent.fail.get(sub.endpoint)
+      if (status) throw Object.assign(new Error('push falhou'), { statusCode: status })
+      sent.calls.push({ endpoint: sub.endpoint, payload })
+    },
+  },
+}))
+
+const ago = (min: number) => new Date(Date.now() - min * 60_000)
+const inMin = (min: number) => new Date(Date.now() + min * 60_000)
+
+async function noteWithReminder(userId: string, remindAt: Date, title = 'Ligar para o banco') {
+  signInAs(userId)
+  const id = newId()
+  await createNote({ id, content: docFromTitleAndText(title, 'antes das 17h') })
+  // A action aceita horário no passado (quem barra é o seletor): útil para testar vencidos.
+  await setNoteReminder({ id, remindAt })
+  return id
+}
+
+describe.skipIf(!hasTestDb)('lembretes (integração)', () => {
+  beforeEach(async () => {
+    await resetDb()
+    sent.calls = []
+    sent.fail.clear()
+  })
+
+  it('marcar e remover lembrete da nota; horário novo zera o "avisado"', async () => {
+    const id = await noteWithReminder(ALICE, inMin(60))
+    let [row] = await db.select().from(notes).where(eq(notes.id, id))
+    expect(row.remindAt).toBeInstanceOf(Date)
+    await db.update(notes).set({ remindedAt: new Date() }).where(eq(notes.id, id))
+    await setNoteReminder({ id, remindAt: inMin(120) })
+    ;[row] = await db.select().from(notes).where(eq(notes.id, id))
+    expect(row.remindedAt).toBeNull()
+    await setNoteReminder({ id, remindAt: null })
+    ;[row] = await db.select().from(notes).where(eq(notes.id, id))
+    expect(row.remindAt).toBeNull()
+  })
+
+  it('lembrete de nota de outra pessoa: não encontrado', async () => {
+    const id = await noteWithReminder(ALICE, inMin(5))
+    signInAs(BOB)
+    expect(await setNoteReminder({ id, remindAt: null })).toMatchObject({ ok: false, code: 'not_found' })
+  })
+
+  it('claimReminder: o primeiro pega; o segundo não repete; antes da hora não pega', async () => {
+    const remindAt = ago(1)
+    const id = await noteWithReminder(ALICE, remindAt)
+    expect(await claimReminder({ kind: 'note', id, remindAt })).toEqual({ ok: true, claimed: true })
+    expect(await claimReminder({ kind: 'note', id, remindAt })).toEqual({ ok: true, claimed: false })
+
+    const future = inMin(30)
+    const other = await noteWithReminder(ALICE, future)
+    const [row] = await db.select().from(notes).where(eq(notes.id, other))
+    expect(row.remindedAt).toBeNull()
+    // Horário diferente do servidor (ex.: criado offline): quem chamou avisa pelo que tem.
+    expect(await claimReminder({ kind: 'note', id: other, remindAt: ago(5) })).toEqual({ ok: true, claimed: true })
+  })
+
+  it('markReminded (fila offline) marca sem avisar de novo', async () => {
+    const remindAt = ago(3)
+    const id = await noteWithReminder(ALICE, remindAt)
+    await markReminded({ kind: 'note', id, remindAt })
+    expect(await claimReminder({ kind: 'note', id, remindAt })).toEqual({ ok: true, claimed: false })
+  })
+
+  it('tarefa: remindAt no create/update; trocar o horário volta a valer', async () => {
+    signInAs(ALICE)
+    await ensureDefaultColumns(ALICE, newId)
+    const id = newId()
+    await createTask({ id, title: 'Pagar boleto', remindAt: ago(2) })
+    const claimed = await claimDueReminders()
+    expect(claimed.map((c) => c.payload.title)).toEqual(['Lembrete: Pagar boleto'])
+    await updateTask({ id, remindAt: ago(1) })
+    const [row] = await db.select().from(tasks).where(eq(tasks.id, id))
+    expect(row.remindedAt).toBeNull()
+  })
+
+  it('agendador: só vencidos, sem lixeira e sem tarefas concluídas, uma vez só', async () => {
+    const due = await noteWithReminder(ALICE, ago(1), 'Vencida')
+    await noteWithReminder(ALICE, inMin(10), 'Futura')
+    const trashed = await noteWithReminder(ALICE, ago(1), 'Lixeira')
+    await trashNote({ id: trashed })
+    await ensureDefaultColumns(ALICE, newId)
+    await createTask({ id: newId(), title: 'Feita', status: 'done', remindAt: ago(1) })
+
+    const first = await claimDueReminders()
+    expect(first.map((c) => c.payload.url)).toEqual([`/?nota=${due}`])
+    expect(first[0].payload).toMatchObject({ title: 'Lembrete: Vencida', body: 'antes das 17h' })
+    expect(await claimDueReminders()).toEqual([])
+  })
+
+  it('envio: só para os aparelhos do dono; aparelho expirado (410) sai da tabela', async () => {
+    signInAs(ALICE)
+    await savePushSubscription({ endpoint: 'https://push.example/alice-1', keys: { p256dh: 'p', auth: 'a' } })
+    await savePushSubscription({ endpoint: 'https://push.example/alice-old', keys: { p256dh: 'p', auth: 'a' } })
+    signInAs(BOB)
+    await savePushSubscription({ endpoint: 'https://push.example/bob', keys: { p256dh: 'p', auth: 'a' } })
+    sent.fail.set('https://push.example/alice-old', 410)
+
+    await noteWithReminder(ALICE, ago(1))
+    const result = await sendDueReminders()
+    expect(result).toEqual({ reminders: 1, sent: 1, removed: 1 })
+    expect(sent.calls.map((c) => c.endpoint)).toEqual(['https://push.example/alice-1'])
+    expect(JSON.parse(sent.calls[0].payload)).toMatchObject({ title: 'Lembrete: Ligar para o banco' })
+    const left = await db.select({ endpoint: pushSubscriptions.endpoint }).from(pushSubscriptions)
+    expect(left.map((r) => r.endpoint).sort()).toEqual(['https://push.example/alice-1', 'https://push.example/bob'])
+  })
+
+  it('inscrição: endpoint só https; apagar só o próprio', async () => {
+    signInAs(ALICE)
+    expect(await savePushSubscription({ endpoint: 'http://inseguro', keys: { p256dh: 'p', auth: 'a' } })).toMatchObject({ ok: false })
+    await savePushSubscription({ endpoint: 'https://push.example/x', keys: { p256dh: 'p', auth: 'a' } })
+    signInAs(BOB)
+    await deletePushSubscription({ endpoint: 'https://push.example/x' })
+    expect(await db.select().from(pushSubscriptions)).toHaveLength(1)
+  })
+
+  it('rota do agendador: sem segredo 503, segredo errado 401, certo envia', async () => {
+    const call = (auth?: string) => cron(new Request('http://x/api/cron/reminders', { headers: auth ? { authorization: auth } : {} }))
+    vi.stubEnv('CRON_SECRET', '')
+    expect((await call()).status).toBe(503)
+    vi.stubEnv('CRON_SECRET', 'segredo-de-teste')
+    vi.stubEnv('NEXT_PUBLIC_VAPID_PUBLIC_KEY', 'pub')
+    vi.stubEnv('VAPID_PRIVATE_KEY', 'priv')
+    expect((await call('Bearer errado')).status).toBe(401)
+    const ok = await call('Bearer segredo-de-teste')
+    expect(ok.status).toBe(200)
+    expect(await ok.json()).toEqual({ reminders: 0, sent: 0, removed: 0 })
+    vi.unstubAllEnvs()
+  })
+})

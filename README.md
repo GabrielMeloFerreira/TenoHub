@@ -36,17 +36,21 @@
 - ⌨️ **Paleta de comandos** (`Ctrl/⌘ K`): buscar notas e tarefas, navegar, criar e trocar o tema pelo teclado.
 - 📅 **Calendário** em tela própria, com os prazos das tarefas.
 - 🎉 Confete ao concluir uma tarefa (dá para desligar).
+- ✨ **Animações discretas**: telas e listas entram em cascata, o check da tarefa dá um "pop" e risca o título, a nota desliza no celular e a troca de tema faz um fade. Tudo desliga com "reduzir movimento" do sistema.
 - 🎨 **Aparência** no estilo do Discord: temas Papel, Escuro, Grafite, Onyx e Sistema, 5 cores de destaque, tamanho do texto e fonte das notas — salvos na conta e aplicados sem piscar. No **Pro**: 6 temas de cor com gradiente e cor de destaque personalizada (quem é grátis experimenta em prévia).
 - 📱 **App instalável (PWA)**: ícone na tela inicial, tela cheia, atalhos no ícone e abre sem internet. 🎯 Modo foco no editor.
+- 🔗 **Compartilhar por link** — link público só de leitura, que você desliga quando quiser.
+- 🔔 **Lembretes** em notas e tarefas, com notificação do sistema (e com o app fechado, via Web Push).
+- 📤 **Exportar** — nota em Markdown ou PDF (imprimir), e todas as notas num .zip com as imagens.
 - 🔐 **Login** com e-mail/senha ou Google, confirmação de e-mail e "esqueci minha senha" (Supabase Auth).
 
 ### 🛣️ Próximos passos
 
-- [ ] Compartilhar nota por link
-- [ ] Lembretes e notificações
-- [ ] Exportar notas (Markdown/PDF)
-- [ ] Pagamento do Pro (a tela de assinatura e o plano em `subscriptions` já existem; falta o gateway em `startCheckout`)
-- [ ] Sync incremental (`?since=`) e busca no servidor quando o volume crescer
+- [x] Compartilhar nota por link
+- [x] Lembretes e notificações
+- [x] Exportar notas (Markdown/PDF)
+- [x] Pagamento do Pro (Stripe: cartão recorrente e Pix por período)
+- [x] Sync incremental (`?since=`). A busca continua no aparelho: ele tem todas as notas (offline), então buscar no servidor só valeria se um dia o app passar a carregar as notas aos poucos.
 
 ---
 
@@ -109,6 +113,35 @@ Se o `db:migrate` avisar que não tem permissão para configurar o Storage, crie
 
 Por que o Supabase Storage: o app já usa o Supabase para login e banco (as mesmas regras de acesso valem para os arquivos) e o plano Pro inclui 100 GB. Se o tráfego de imagens crescer muito, o Cloudflare R2 (sem custo de transferência) é a alternativa; como ambos seguem o padrão S3, a troca fica concentrada em `upload.ts` e `server/storage.ts`.
 
+### Compartilhar por link
+
+No topo da nota, **Compartilhar** cria um link `/s/<token>` que qualquer pessoa abre sem conta, só para ler. O token tem 128 bits aleatórios e nasce no aparelho (dá para compartilhar offline: o link funciona quando sincronizar). **Parar de compartilhar** apaga o token; compartilhar de novo gera outro link. Nota na lixeira deixa de abrir. A página não é indexada (`noindex`).
+
+As imagens do link passam por `/s/<token>/imagens/<id>`, que só serve imagens que estão naquela nota e precisa de `SUPABASE_SERVICE_ROLE_KEY` (Project Settings › API › `service_role`, **só no servidor**). Sem ela o link abre sem as imagens.
+
+### Lembretes e notificações
+
+Notas (sino no topo) e tarefas (painel da tarefa) aceitam um lembrete: atalhos (daqui a 1 hora, hoje às 18h, amanhã às 9h, segunda) ou data e hora. Na hora marcada:
+
+- **Com o app aberto** (em qualquer aba, inclusive em segundo plano): notificação do sistema + aviso na tela com "Abrir". Funciona sem configurar nada.
+- **Com o app fechado** (Web Push): precisa das chaves e de um agendador.
+  1. `npx web-push generate-vapid-keys` e coloque o par em `NEXT_PUBLIC_VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY`, mais `VAPID_SUBJECT` (`mailto:seu@email`) e um `CRON_SECRET` longo.
+  2. Algo precisa chamar `GET /api/cron/reminders` **a cada minuto** com `Authorization: Bearer <CRON_SECRET>`. No Supabase (extensões `pg_cron` e `pg_net` ligadas em Database › Extensions), rode no SQL Editor:
+
+     ```sql
+     select cron.schedule('tenohub-lembretes', '* * * * *', $$
+       select net.http_get(
+         url := 'https://SEU-SITE/api/cron/reminders',
+         headers := jsonb_build_object('Authorization', 'Bearer SEU_CRON_SECRET')
+       );
+     $$);
+     ```
+
+     Também serve o Vercel Cron (no plano Pro; o Hobby só roda uma vez por dia) ou um serviço como o cron-job.org.
+  3. Cada pessoa liga em **Configurações › Notificações › Avisar mesmo com o app fechado** (no iPhone/iPad, só com o app instalado na Tela de Início, iOS 16.4+).
+
+Quem avisa primeiro "pega" o lembrete no banco (`reminded_at`): o mesmo lembrete não chega duas vezes. Sair da conta desliga o push daquele aparelho.
+
 ### Instalar como app (PWA)
 
 Em produção (HTTPS), o navegador oferece instalar o Tenohub:
@@ -118,15 +151,24 @@ Em produção (HTTPS), o navegador oferece instalar o Tenohub:
 
 O service worker (`public/sw.js`) só é registrado em produção. Ele guarda a página do app para abrir offline (os dados já ficam no IndexedDB) e é limpo no logout.
 
-### Plano Pro (enquanto não há pagamento)
+### Pagamento do Pro (Stripe)
 
-A tela do Pro (barra lateral › *Conhecer o Pro*, Configurações › Plano, paleta de comandos ou `/?tela=pro`) já tem a escolha do plano (mensal/anual), da forma de pagamento (cartão/Pix) e o resumo. Falta só o pagamento em si:
+O checkout é a página hospedada do Stripe: o cartão e o QR Code do Pix nunca passam pelo app.
 
-- **Preços e recursos** ficam em `src/features/pro/catalog.ts` (valores em centavos).
-- **Integração do gateway**: `startCheckout` em `src/features/pro/server/actions.ts`. Hoje ela valida o pedido e responde que o pagamento ainda não está disponível (nenhuma cobrança é feita). É ali que se cria a cobrança, com o preço do catálogo, nunca um valor vindo do cliente. A linha em `subscriptions` deve ser gravada pelo webhook do gateway.
-- O passo 3 da tela ("Pagamento") é onde entra o formulário seguro do provedor (cartão) ou o QR Code do Pix.
+- **Cartão**: assinatura recorrente (mensal ou anual). O Stripe renova e avisa por webhook; o assinante troca o cartão, vê faturas e cancela em **Gerenciar assinatura** (portal de cobrança do Stripe).
+- **Pix**: pagamento único que libera 1 ou 12 meses (o Stripe não faz Pix recorrente). Um novo Pix soma ao que ainda falta.
 
-O app considera Pro quem tem uma linha em `subscriptions` com `plan = 'pro'` e `status` `active` ou `trialing` dentro do período. Para testar:
+Para ligar:
+
+1. No [painel do Stripe](https://dashboard.stripe.com): ative **Pix** e **Cartão** em Settings › Payment methods e salve uma configuração do **Customer portal** (Settings › Billing › Customer portal).
+2. `STRIPE_SECRET_KEY` (Developers › API keys) no `.env.local` / na hospedagem.
+3. Crie um webhook (Developers › Webhooks) para `https://SEU-SITE/api/webhooks/stripe` com os eventos `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `customer.subscription.created`, `customer.subscription.updated` e `customer.subscription.deleted`, e coloque o segredo dele em `STRIPE_WEBHOOK_SECRET`. Em desenvolvimento: `stripe listen --forward-to localhost:3000/api/webhooks/stripe`.
+
+Sem `STRIPE_SECRET_KEY`, a tela do Pro continua funcionando e o botão responde que o pagamento não está disponível (nada é cobrado).
+
+- **Preços** ficam em `src/features/pro/catalog.ts` (centavos). O checkout usa sempre o preço do catálogo, nunca um valor vindo do cliente.
+- A linha em `subscriptions` é gravada **só pelo webhook** (assinatura conferida com `STRIPE_WEBHOOK_SECRET`). Os eventos podem chegar repetidos ou fora de ordem: o Pix é idempotente pela sessão, e a assinatura no cartão é relida no Stripe a cada evento.
+- O app considera Pro quem tem `plan = 'pro'` e `status` `active` ou `trialing` dentro do período. Para testar sem pagar:
 
 ```sql
 insert into subscriptions (user_id, plan, status, current_period_end)
@@ -175,6 +217,7 @@ src/
 5. Um refetch nunca sobrescreve o que ainda não sincronizou: notas com escrita pendente ficam com a versão local.
 6. Cada nota tem `version`. O save envia a versão em que se baseou; se outra sessão salvou antes, o servidor responde `conflict`, a versão local vira uma nota "(conflito)" e a original mostra a do servidor.
 7. O logout envia o que falta e apaga o cache local.
+8. **Sync incremental** (notas e tarefas): depois da primeira carga, os refetches pedem só o que mudou (`GET /api/notes?sync=1&since=<cursor>`), inclusive o que foi excluído. `changed_at` é mantido por um trigger no banco (pega toda escrita), o cursor volta 1 minuto por segurança e, se a contagem de registros não bater (ex.: nota apagada de vez com o aparelho offline), ou a cada 30 minutos, recarrega tudo.
 
 ---
 

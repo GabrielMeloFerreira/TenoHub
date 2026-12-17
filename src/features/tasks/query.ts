@@ -1,9 +1,11 @@
 import type { QueryClient } from '@tanstack/react-query'
 
+import * as reminderActions from '@/features/reminders/server/actions'
 import { unwrap } from '@/lib/action-result'
 import { apiGet } from '@/lib/api'
 import { hasAnyPendingWrites, hasPendingWrites, markWritten, mergeById } from '@/lib/pending-writes'
 import { mutationKeys, queryKeys } from '@/lib/query-keys'
+import { applyDelta, nextSince, saveCursor, syncUrl, type SyncPage } from '@/lib/sync'
 import type { Automation } from './automations'
 import * as taskActions from './server/actions'
 import type { FocusSession } from './server/queries'
@@ -21,6 +23,7 @@ export type TaskPatch = {
   dueAt?: Date | null
   noteId?: string | null
   checklist?: ChecklistItem[]
+  remindAt?: Date | null
 }
 export type UpdateTaskVars = { id: string } & TaskPatch
 export type TaskIdVars = { id: string }
@@ -39,11 +42,24 @@ const getList = (qc: QueryClient) => qc.getQueryData<Task[]>(listKey) ?? []
 const getColumns = (qc: QueryClient) => qc.getQueryData<TaskColumn[]>(columnsKey) ?? []
 const getAutomations = (qc: QueryClient) => qc.getQueryData<Automation[]>(automationsKey) ?? []
 
-/** queryFn das tarefas: junta o servidor com o que ainda não sincronizou. */
+/** queryFn das tarefas: junta o servidor com o que ainda não sincronizou (incremental, como as notas). */
 export async function fetchTasks(qc: QueryClient, signal?: AbortSignal) {
   const startedAt = Date.now()
-  const server = await apiGet<Task[]>('/api/tasks', signal)
-  return mergeById(server, getList(qc), (id) => hasPendingWrites(qc, 'tasks', id, startedAt))
+  const keepLocal = (id: string) => hasPendingWrites(qc, 'tasks', id, startedAt)
+
+  const since = nextSince('tasks')
+  if (since) {
+    const page = await apiGet<SyncPage<Task>>(syncUrl('/api/tasks', since), signal)
+    const merged = applyDelta(getList(qc), page.rows, keepLocal)
+    if (merged.length === page.total || hasAnyPendingWrites(qc, 'tasks', startedAt)) {
+      saveCursor('tasks', page)
+      return merged
+    }
+  }
+
+  const page = await apiGet<SyncPage<Task>>(syncUrl('/api/tasks', null), signal)
+  saveCursor('tasks', page)
+  return mergeById(page.rows, getList(qc), keepLocal)
 }
 
 /** Colunas e automações: listas pequenas; com escrita pendente, mantém o cache. */
@@ -68,6 +84,7 @@ const touched = (id: string) => markWritten('tasks', id)
 /** Aplica um patch como o servidor faria (inclusive completedAt ao concluir/reabrir). */
 export function applyTaskPatch(task: Task, patch: TaskPatch): Task {
   const next: Task = { ...task, ...patch, updatedAt: new Date() }
+  if (patch.remindAt !== undefined) next.remindedAt = null
   if (patch.status && patch.status !== task.status) {
     next.completedAt = patch.status === 'done' ? new Date() : null
   }
@@ -106,6 +123,7 @@ export function registerTaskMutations(qc: QueryClient) {
           dueAt: task.dueAt,
           noteId: task.noteId,
           checklist: task.checklist,
+          remindAt: task.remindAt,
         })
       ),
     onMutate: async (task: CreateTaskVars) => {
@@ -272,6 +290,14 @@ export function registerTaskMutations(qc: QueryClient) {
   })
 
   /* Foco */
+  // Lembrete mostrado sem rede: avisa o servidor depois (o cache local já está marcado).
+  qc.setMutationDefaults(mutationKeys.tasks.markReminded, {
+    mutationFn: async ({ id, remindAt }: { id: string; remindAt: Date }) =>
+      unwrap(await reminderActions.markReminded({ kind: 'task', id, remindAt })),
+    onSettled: (_d, _e, { id }) => touched(id),
+    meta: { handlesErrors: true },
+  })
+
   qc.setMutationDefaults(mutationKeys.tasks.logFocus, {
     mutationFn: async ({ id, taskId, minutes }: LogFocusVars) =>
       unwrap(await taskActions.logFocusSession({ id, taskId, minutes })),

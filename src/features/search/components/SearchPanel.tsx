@@ -65,7 +65,12 @@ export default function SearchPanel({
   const hasQuery = deferredQuery.trim().length > 0
 
   return (
-    <div className={cn('flex h-full w-full shrink-0 flex-col border-r border-border md:w-80', className)}>
+    <div
+      className={cn(
+        'flex h-full w-full shrink-0 animate-enter-left flex-col border-r border-border md:w-80',
+        className
+      )}
+    >
       <header className="shrink-0 p-4">
         <h2 className="mb-3 text-lg font-semibold text-foreground">Buscar</h2>
         <div className="flex items-center gap-2 rounded-md border border-border bg-background px-2.5 py-1.5 focus-within:border-ring">

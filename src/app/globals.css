@@ -281,6 +281,140 @@ html[data-gradient] body {
   }
 }
 
+/*
+  Movimento. Curtas e discretas: entrar (rise/appear), confirmar (pop) e chamar a
+  atenção sem pressa (float). Quem pede "reduzir movimento" no sistema não vê nada disso
+  (regra no fim do arquivo).
+*/
+/* static: as variáveis saem sempre no CSS (.stagger e .strike usam var() direto). */
+@theme static {
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  --animate-rise: rise 340ms var(--ease-out-soft) backwards;
+  --animate-appear: appear 220ms ease-out backwards;
+  --animate-pop: pop 380ms var(--ease-spring);
+  --animate-float: float 4s ease-in-out infinite;
+  --animate-enter-right: enter-right 300ms var(--ease-out-soft) backwards;
+  --animate-enter-left: enter-left 260ms var(--ease-out-soft) backwards;
+  --animate-slide-x: slide-x 280ms var(--ease-out-soft) backwards;
+}
+
+/* Keyframes fora do @theme: sempre emitidas (o .stagger usa `rise` direto). */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes pop {
+  0% {
+    transform: scale(0.6);
+  }
+  60% {
+    transform: scale(1.18);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+@keyframes enter-right {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+@keyframes enter-left {
+  from {
+    opacity: 0;
+    transform: translateX(-12px);
+  }
+}
+/* Direção vem de --slide-from (ex.: troca de mês no calendário). */
+@keyframes slide-x {
+  from {
+    opacity: 0;
+    transform: translateX(var(--slide-from, 0));
+  }
+}
+/* Traço do ✓ sendo desenhado (stroke-dasharray no path do ícone). */
+@keyframes draw-check {
+  from {
+    stroke-dashoffset: 24;
+  }
+}
+
+/*
+  .stagger: os filhos entram um depois do outro (cascata). Os atrasos só valem enquanto
+  o contêiner tem data-entering, retirado logo depois da entrada (ver lib/stagger.ts):
+  o que for adicionado depois entra na hora.
+*/
+@layer components {
+  .stagger > * {
+    animation: rise 340ms var(--ease-out-soft) backwards;
+  }
+  .stagger[data-entering] > :nth-child(2) { animation-delay: 35ms; }
+  .stagger[data-entering] > :nth-child(3) { animation-delay: 70ms; }
+  .stagger[data-entering] > :nth-child(4) { animation-delay: 105ms; }
+  .stagger[data-entering] > :nth-child(5) { animation-delay: 140ms; }
+  .stagger[data-entering] > :nth-child(6) { animation-delay: 175ms; }
+  .stagger[data-entering] > :nth-child(7) { animation-delay: 210ms; }
+  .stagger[data-entering] > :nth-child(8) { animation-delay: 245ms; }
+  .stagger[data-entering] > :nth-child(n + 9) { animation-delay: 280ms; }
+
+  /* Tachado que "risca" o texto ao concluir (no lugar do line-through, que só aparece). */
+  .strike {
+    background-image: linear-gradient(currentColor, currentColor);
+    background-repeat: no-repeat;
+    background-position: 0 calc(50% + 0.06em);
+    background-size: 0% 1px;
+    transition:
+      background-size 320ms var(--ease-out-soft),
+      color 200ms ease;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
+  .strike[data-done='true'] {
+    background-size: 100% 1px;
+  }
+}
+
+/* Troca de tema (View Transitions): um fade curto em vez da troca seca de cores. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 280ms;
+  animation-timing-function: ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after,
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 /* Scrollbar */
 
 * {

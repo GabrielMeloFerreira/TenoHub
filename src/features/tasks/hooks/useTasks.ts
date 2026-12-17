@@ -101,10 +101,13 @@ export function useTasks(initial?: { tasks?: Task[]; columns?: TaskColumn[]; aut
         sortOrder: input.sortOrder ?? orderAtEnd(currentTasks.filter((t) => t.columnId === column?.id)),
         startAt: input.startAt ?? null,
         dueAt: input.dueAt ?? null,
+        remindAt: input.remindAt ?? null,
+        remindedAt: null,
         completedAt: null,
         createdAt: now,
         updatedAt: now,
         deletedAt: null,
+        changedAt: now,
       }
       const { patch, applied } = runAutomations(null, automatable(task), rules, cols)
       task = applyTaskPatch(task, normalizeTaskPatch(task, patch, cols))

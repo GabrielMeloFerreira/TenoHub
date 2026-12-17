@@ -103,9 +103,12 @@ export async function updateTask(input: UpdateTaskInput): Promise<ActionResult> 
     completedAt = patch.status === 'done' ? new Date() : null
   }
 
+  // Lembrete novo (ou removido): volta a valer, mesmo que o anterior já tenha avisado.
+  const remindedAt = patch.remindAt !== undefined ? null : undefined
+
   await db
     .update(tasks)
-    .set({ ...patch, completedAt, updatedAt: new Date() })
+    .set({ ...patch, completedAt, remindedAt, updatedAt: new Date() })
     .where(and(eq(tasks.id, id), eq(tasks.userId, user.id), isNull(tasks.deletedAt)))
 
   return ok()

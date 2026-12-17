@@ -4,3 +4,13 @@ export type PlanInfo = {
   /** Em teste grátis do Pro: dias que faltam. */
   trialDaysLeft: number | null
 }
+
+/** Cobrança do Pro (tela do Pro). */
+export type BillingInfo = {
+  /** Pagamento online configurado no servidor (Stripe). */
+  enabled: boolean
+  /** Como o Pro atual foi pago: assinatura no cartão ou período no Pix (null: teste, manual ou nada). */
+  method: 'card' | 'pix' | null
+  /** Cartão: próxima renovação. Pix: até quando o período pago vale. */
+  periodEnd: Date | null
+}

@@ -2,6 +2,7 @@
 
 import { useActionState } from 'react'
 
+import { staggerRef } from '@/lib/stagger'
 import { PASSWORD_HINT, PASSWORD_MIN_LENGTH } from '../schema'
 import { updatePassword, type AuthState } from '../server/actions'
 import { Notice, authInputClass } from './form'
@@ -10,7 +11,7 @@ export default function ResetPasswordForm() {
   const [state, formAction, pending] = useActionState<AuthState, FormData>(updatePassword, null)
 
   return (
-    <div className="mx-auto flex min-h-svh w-full max-w-sm flex-col justify-center gap-6 px-4">
+    <div ref={staggerRef} data-entering="" className="stagger mx-auto flex min-h-svh w-full max-w-sm flex-col justify-center gap-6 px-4">
       <h1 className="text-2xl font-semibold text-foreground">Nova senha</h1>
 
       <form action={formAction} className="flex flex-col gap-3">

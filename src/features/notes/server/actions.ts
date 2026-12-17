@@ -17,11 +17,15 @@ import {
   moveNoteSchema,
   noteIdSchema,
   setNoteFlagsSchema,
+  setNoteReminderSchema,
+  setNoteShareSchema,
   updateNoteContentSchema,
   type CreateNoteInput,
   type MoveNoteInput,
   type NoteIdInput,
   type SetNoteFlagsInput,
+  type SetNoteReminderInput,
+  type SetNoteShareInput,
   type UpdateNoteContentInput,
 } from './schema'
 
@@ -121,6 +125,50 @@ export async function setNoteFlags(input: SetNoteFlagsInput): Promise<ActionResu
     .where(and(eq(notes.id, id), eq(notes.userId, user.id)))
     .returning({ id: notes.id })
 
+  return row ? ok() : fail('not_found', NOTE_NOT_FOUND)
+}
+
+/**
+ * Liga (token novo) ou desliga (null) o link público de leitura. Idempotente: reenviar
+ * o mesmo token não muda nada. Não mexe na versão (não é conteúdo).
+ */
+export async function setNoteShare(input: SetNoteShareInput): Promise<ActionResult> {
+  const user = await requireUser()
+  const parsed = parseInput(setNoteShareSchema, input)
+  if (!parsed.success) return parsed.failure
+  const { id, shareToken } = parsed.data
+
+  try {
+    const [row] = await db
+      .update(notes)
+      .set({ shareToken })
+      .where(and(eq(notes.id, id), eq(notes.userId, user.id)))
+      .returning({ id: notes.id })
+    return row ? ok() : fail('not_found', NOTE_NOT_FOUND)
+  } catch (e) {
+    // Token repetido (índice único): na prática impossível com 128 bits aleatórios.
+    // O Drizzle embrulha o erro do Postgres: o código vem em `cause`.
+    const code = (e as { code?: string; cause?: { code?: string } }).cause?.code ?? (e as { code?: string }).code
+    if (code === '23505') return fail('invalid', 'Não foi possível criar o link. Tente de novo.')
+    throw e
+  }
+}
+
+/**
+ * Marca (ou remove) o lembrete da nota. Um horário novo volta a valer mesmo que o
+ * anterior já tenha avisado (remindedAt zera). Não mexe na versão nem em updatedAt.
+ */
+export async function setNoteReminder(input: SetNoteReminderInput): Promise<ActionResult> {
+  const user = await requireUser()
+  const parsed = parseInput(setNoteReminderSchema, input)
+  if (!parsed.success) return parsed.failure
+  const { id, remindAt } = parsed.data
+
+  const [row] = await db
+    .update(notes)
+    .set({ remindAt, remindedAt: null })
+    .where(and(eq(notes.id, id), eq(notes.userId, user.id)))
+    .returning({ id: notes.id })
   return row ? ok() : fail('not_found', NOTE_NOT_FOUND)
 }
 

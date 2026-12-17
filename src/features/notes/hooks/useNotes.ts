@@ -66,6 +66,18 @@ export function useNotes(initialNotes?: Note[]) {
     [qc]
   )
 
+  /** Token novo compartilha; null para de compartilhar. */
+  const setShare = useCallback(
+    (id: string, shareToken: string | null) => mutate(qc, mutationKeys.notes.setShare, { id, shareToken }),
+    [qc]
+  )
+
+  /** Data marca o lembrete; null remove. */
+  const setReminder = useCallback(
+    (id: string, remindAt: Date | null) => mutate(qc, mutationKeys.notes.setReminder, { id, remindAt }),
+    [qc]
+  )
+
   const moveNote = useCallback(
     (id: string, folderId: string | null) => mutate(qc, mutationKeys.notes.move, { id, folderId }),
     [qc]
@@ -88,10 +100,12 @@ export function useNotes(initialNotes?: Note[]) {
       flushNote,
       setFavorite,
       setPinned,
+      setShare,
+      setReminder,
       moveNote,
       trashNote,
     }),
-    [notes, createNote, updateContent, flushNote, setFavorite, setPinned, moveNote, trashNote]
+    [notes, createNote, updateContent, flushNote, setFavorite, setPinned, setShare, setReminder, moveNote, trashNote]
   )
 }
 

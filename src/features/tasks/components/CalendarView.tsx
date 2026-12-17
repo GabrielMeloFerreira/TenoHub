@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 
+import { staggerRef } from '@/lib/stagger'
 import { cn } from '@/lib/utils'
 import {
   MONTHS_LONG,
@@ -35,6 +36,8 @@ export default function CalendarView({ tasks, onCreate, onOpen, onToggleDone }: 
     month: today.getMonth(),
   }))
   const [selected, setSelected] = useState<Date>(today)
+  // Direção da última troca de mês: os dias entram deslizando desse lado.
+  const [direction, setDirection] = useState(0)
 
   const days = useMemo(() => monthGrid(cursor.year, cursor.month), [cursor])
 
@@ -60,6 +63,7 @@ export default function CalendarView({ tasks, onCreate, onOpen, onToggleDone }: 
   const selectedTasks = tasksByDay.get(toDateInputValue(selected)) ?? []
 
   function shiftMonth(delta: number) {
+    setDirection(delta)
     setCursor(({ year, month }) => {
       const d = new Date(year, month + delta, 1)
       return { year: d.getFullYear(), month: d.getMonth() }
@@ -67,6 +71,7 @@ export default function CalendarView({ tasks, onCreate, onOpen, onToggleDone }: 
   }
 
   function goToday() {
+    setDirection(Math.sign(today.getFullYear() * 12 + today.getMonth() - (cursor.year * 12 + cursor.month)))
     setCursor({ year: today.getFullYear(), month: today.getMonth() })
     setSelected(today)
   }
@@ -116,6 +121,7 @@ export default function CalendarView({ tasks, onCreate, onOpen, onToggleDone }: 
           role="grid"
           aria-label="Calendário"
           className="grid grid-cols-7 grid-rows-[auto_repeat(6,minmax(3.5rem,1fr))] overflow-hidden rounded-lg border border-border lg:min-h-0 lg:flex-1"
+          style={{ '--slide-from': `${direction * 16}px` } as React.CSSProperties}
         >
           <div role="row" className="contents">
             {WEEKDAYS_SHORT.map((w) => (
@@ -138,7 +144,9 @@ export default function CalendarView({ tasks, onCreate, onOpen, onToggleDone }: 
 
             return (
               <button
-                key={key}
+                // O mês entra junto: a chave inclui o mês aberto, então trocar de mês
+                // recria as células (e a animação roda), inclusive as dos meses vizinhos.
+                key={`${cursor.year}-${cursor.month}-${key}`}
                 type="button"
                 role="gridcell"
                 aria-selected={isSelected}
@@ -146,6 +154,7 @@ export default function CalendarView({ tasks, onCreate, onOpen, onToggleDone }: 
                 onClick={() => setSelected(day)}
                 className={cn(
                   'flex min-h-0 flex-col justify-start gap-0.5 overflow-hidden border-border p-1 text-left transition-colors hover:bg-muted/60',
+                  direction !== 0 && 'animate-slide-x',
                   i % 7 !== 6 && 'border-r',
                   i < 35 && 'border-b',
                   !inMonth && 'bg-muted/20 text-muted-foreground/60',
@@ -218,7 +227,8 @@ export default function CalendarView({ tasks, onCreate, onOpen, onToggleDone }: 
           </p>
           <QuickAdd onCreate={onCreate} defaultDue={selected} placeholder="Nova tarefa neste dia" />
         </header>
-        <ul className="px-3 pb-5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+        {/* key: trocar de dia refaz a entrada da lista. */}
+        <ul key={toDateInputValue(selected)} ref={staggerRef} data-entering="" className="stagger px-3 pb-5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
           {selectedTasks.map((task) => (
             <TaskListItem key={task.id} task={task} onOpen={onOpen} onToggleDone={onToggleDone} compact />
           ))}

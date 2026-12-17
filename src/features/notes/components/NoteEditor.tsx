@@ -11,7 +11,9 @@ import type { Tag } from '@/features/tags/types'
 import { deepEqual } from '@/lib/deep-equal'
 import { cn } from '@/lib/utils'
 import { useUiStore, type NoteWidth } from '@/stores/ui-store'
+import { isReminderPending } from '@/features/reminders/model'
 import { editorExtensions } from '../editor-extensions'
+import { exportNoteMarkdown, printNote } from '../export/download'
 import { useHasQueuedSave } from '../hooks/useNotes'
 import { noteIdOf } from '../sync/pending'
 import type { Note } from '../types'
@@ -37,6 +39,8 @@ export interface NoteEditorProps {
   onMove: (noteId: string, folderId: string | null) => void
   onSetFavorite: (noteId: string, isFavorite: boolean) => void
   onSetPinned: (noteId: string, isPinned: boolean) => void
+  onSetShare: (noteId: string, shareToken: string | null) => void
+  onSetReminder: (noteId: string, remindAt: Date | null) => void
   onTrash: (noteId: string) => void
   onAddTag: (noteId: string, name: string) => boolean
   onRemoveTag: (noteId: string, tagId: string) => void
@@ -46,6 +50,8 @@ export interface NoteEditorProps {
   onBack?: () => void
   /** Botão "Nova nota" quando nenhuma nota está aberta. */
   onCreateNote?: () => void
+  /** Conteúdo extra no topo da nota (ex.: tempo do foco no celular). */
+  topBarExtra?: React.ReactNode
   emptyText?: string
 }
 
@@ -63,6 +69,8 @@ export default function NoteEditor({
   onMove,
   onSetFavorite,
   onSetPinned,
+  onSetShare,
+  onSetReminder,
   onTrash,
   onAddTag,
   onRemoveTag,
@@ -70,11 +78,17 @@ export default function NoteEditor({
   onToggleFocusMode,
   onBack,
   onCreateNote,
+  topBarExtra,
   emptyText = 'Selecione uma nota ou crie uma nova.',
 }: NoteEditorProps) {
   const mod = useIsMac() ? '⌘' : 'Ctrl'
   // Nota carregada no editor (id + versão do servidor em que o conteúdo se baseia).
   const loaded = useRef<{ id: string; version: number } | null>(null)
+
+  // Área que rola e coluna do texto: ao trocar de nota, volta ao topo e o texto entra
+  // com um fade (o editor é o mesmo; só o documento muda).
+  const scrollRef = useRef<HTMLDivElement | null>(null)
+  const columnRef = useRef<HTMLDivElement | null>(null)
 
   const callbacks = useRef({ onChangeContent, onFlush })
   useEffect(() => {
@@ -117,6 +131,9 @@ export default function NoteEditor({
     if (!prev || prev.id !== note.id) {
       loaded.current = { id: note.id, version: note.version }
       editor.commands.setContent(doc, { emitUpdate: false })
+      // Sem isso a nota nova abre na altura em que a anterior estava rolada.
+      if (scrollRef.current) scrollRef.current.scrollTop = 0
+      if (prev) fadeIn(columnRef.current)
       // Nota recém-criada: cursor no título, pronto para digitar.
       const { focusRequest, requestFocus } = useUiStore.getState()
       if (focusRequest === note.id) {
@@ -153,14 +170,14 @@ export default function NoteEditor({
 
   if (!note) {
     return (
-      <div className="hidden h-full flex-1 flex-col items-center justify-center gap-3 px-6 text-center md:flex">
-        <NotebookPen size={28} className="text-muted-foreground/50" aria-hidden="true" />
+      <div className="hidden h-full flex-1 animate-rise flex-col items-center justify-center gap-3 px-6 text-center md:flex">
+        <NotebookPen size={28} className="animate-float text-muted-foreground/50" aria-hidden="true" />
         <p className="text-sm text-muted-foreground">{emptyText}</p>
         {onCreateNote && (
           <button
             type="button"
             onClick={onCreateNote}
-            className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:opacity-90"
+            className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground transition-[opacity,scale] hover:opacity-90 active:scale-95"
           >
             <Plus size={14} />
             Nova nota
@@ -181,13 +198,17 @@ export default function NoteEditor({
   const id = note.id
 
   return (
-    <div className="flex h-full w-full min-w-0 flex-1 flex-col overflow-hidden bg-background">
+    // Abrir uma nota: fade no desktop; no celular a nota entra deslizando da direita,
+    // como uma tela empilhada sobre a lista.
+    <div className="flex h-full w-full min-w-0 flex-1 animate-appear flex-col overflow-hidden bg-background max-md:animate-enter-right">
       <NoteTopBar
         title={note.title}
         folders={folders}
         folderId={note.folderId}
         isFavorite={note.isFavorite}
         isPinned={note.isPinned}
+        shareToken={note.shareToken}
+        remindAt={isReminderPending(note) ? new Date(note.remindAt!) : null}
         focusMode={focusMode}
         listCollapsed={listCollapsed}
         onToggleList={onToggleList}
@@ -196,16 +217,33 @@ export default function NoteEditor({
         onMove={(folderId) => onMove(id, folderId)}
         onToggleFavorite={() => onSetFavorite(id, !note.isFavorite)}
         onTogglePinned={() => onSetPinned(id, !note.isPinned)}
+        onSetShare={(token) => onSetShare(id, token)}
+        onSetReminder={(date) => onSetReminder(id, date)}
         onTrash={() => onTrash(id)}
         onToggleFocusMode={onToggleFocusMode}
+        onExportMarkdown={() => {
+          // Do editor (e não do cache): inclui o que acabou de ser digitado.
+          const doc = editor ? toPlainDoc(editor.getJSON()) : note.content
+          exportNoteMarkdown(doc, {
+            tags: noteTags.map((t) => t.name),
+            folder: folders.find((f) => f.id === note.folderId)?.name ?? null,
+            createdAt: note.createdAt,
+            updatedAt: note.updatedAt,
+          })
+        }}
+        onPrint={() => {
+          if (editor) void printNote(note.title, editor.getHTML())
+        }}
         onBack={onBack}
+        extra={topBarExtra}
       />
 
       <ToolBar editor={editor} />
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto">
         {/* Coluna centralizada (largura confortável de leitura) ou a tela toda. */}
         <div
+          ref={columnRef}
           className={cn(
             'mx-auto w-full px-4 pb-24 md:px-8',
             focusMode ? 'pt-8' : 'pt-5',
@@ -233,5 +271,18 @@ export default function NoteEditor({
         onToggleFocusMode={onToggleFocusMode}
       />
     </div>
+  )
+}
+
+/** Fade curto da coluna do texto ao trocar de nota (o elemento não é recriado). */
+function fadeIn(el: HTMLElement | null) {
+  if (!el || typeof el.animate !== 'function') return
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  el.animate(
+    [
+      { opacity: 0, transform: 'translateY(4px)' },
+      { opacity: 1, transform: 'none' },
+    ],
+    { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
   )
 }

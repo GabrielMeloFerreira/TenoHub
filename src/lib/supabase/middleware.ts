@@ -37,12 +37,21 @@ export async function updateSession(request: NextRequest) {
 
   const { pathname } = request.nextUrl
   const isAuthPage = pathname.startsWith('/login') || pathname.startsWith('/signup')
+  // /s/<token>: nota compartilhada por link, aberta sem conta.
   const isPublicRoute =
-    isAuthPage || pathname.startsWith('/auth') || pathname.startsWith('/forgot-password')
+    isAuthPage ||
+    pathname.startsWith('/auth') ||
+    pathname.startsWith('/forgot-password') ||
+    pathname.startsWith('/s/') ||
+    pathname.startsWith('/api/cron/') ||
+    pathname.startsWith('/api/webhooks/')
 
   // Rotas de dados respondem 401 em vez de redirecionar: quem chama é o fetch do
   // cliente, que trata o 401 indo para o login.
-  if (!user && pathname.startsWith('/api/')) {
+  // /api/cron/* e /api/webhooks/*: chamados por serviços, sem sessão (cada rota confere
+  // o próprio segredo: CRON_SECRET, assinatura do Stripe).
+  const serviceRoute = pathname.startsWith('/api/cron/') || pathname.startsWith('/api/webhooks/')
+  if (!user && pathname.startsWith('/api/') && !serviceRoute) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
   }
 

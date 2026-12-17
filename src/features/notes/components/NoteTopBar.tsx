@@ -2,7 +2,7 @@
 
 import {
   ArrowLeft,
-  Bell,
+  FileDown,
   Maximize2,
   Minimize2,
   MoreHorizontal,
@@ -11,7 +11,7 @@ import {
   PanelLeftOpen,
   Pin,
   PinOff,
-  Share2,
+  Printer,
   Star,
   Trash2,
 } from 'lucide-react'
@@ -22,6 +22,8 @@ import type { FolderWithCount } from '@/features/folders/types'
 import { cn } from '@/lib/utils'
 import type { NoteWidth } from '@/stores/ui-store'
 import { getStatelessButtonClass } from '../styles'
+import ReminderPicker from '@/features/reminders/components/ReminderPicker'
+import SharePopover from './SharePopover'
 
 interface NoteTopBarProps {
   title: string
@@ -29,6 +31,9 @@ interface NoteTopBarProps {
   folderId: string | null
   isFavorite: boolean
   isPinned: boolean
+  shareToken: string | null
+  /** Lembrete pendente da nota (null = nenhum). */
+  remindAt: Date | null
   focusMode: boolean
   /** Lista de notas recolhida. Sem `onToggleList` (celular, modo foco), não há botão. */
   listCollapsed?: boolean
@@ -38,9 +43,15 @@ interface NoteTopBarProps {
   onMove: (folderId: string | null) => void
   onToggleFavorite: () => void
   onTogglePinned: () => void
+  onSetShare: (shareToken: string | null) => void
+  onSetReminder: (remindAt: Date | null) => void
   onTrash: () => void
   onToggleFocusMode: () => void
+  onExportMarkdown: () => void
+  onPrint: () => void
   onBack?: () => void
+  /** Conteúdo extra antes das ações (ex.: tempo do foco no celular). */
+  extra?: React.ReactNode
 }
 
 export default function NoteTopBar({
@@ -49,6 +60,8 @@ export default function NoteTopBar({
   folderId,
   isFavorite,
   isPinned,
+  shareToken,
+  remindAt,
   focusMode,
   listCollapsed = false,
   onToggleList,
@@ -57,9 +70,14 @@ export default function NoteTopBar({
   onMove,
   onToggleFavorite,
   onTogglePinned,
+  onSetShare,
+  onSetReminder,
   onTrash,
   onToggleFocusMode,
+  onExportMarkdown,
+  onPrint,
   onBack,
+  extra,
 }: NoteTopBarProps) {
   const displayTitle = title.trim() || 'Sem título'
 
@@ -101,27 +119,24 @@ export default function NoteTopBar({
       </nav>
 
       <div className="flex shrink-0 items-center gap-0.5">
-        <button
-          type="button"
-          title="Lembretes (em breve)"
-          aria-label="Lembretes (em breve)"
-          disabled
-          className={cn(getStatelessButtonClass(), 'hidden sm:inline-flex')}
-        >
-          <Bell size={16} />
-        </button>
+        {extra}
+        <ReminderPicker value={remindAt} onChange={onSetReminder} />
         <button
           type="button"
           title={isFavorite ? 'Remover dos favoritos' : 'Favoritar'}
           aria-label={isFavorite ? 'Remover dos favoritos' : 'Favoritar'}
           aria-pressed={isFavorite}
-          onClick={onToggleFavorite}
+          onClick={(e) => {
+            // Ao favoritar, a estrela dá um "pop" (só no clique, não ao abrir a nota).
+            if (!isFavorite) popIcon(e.currentTarget.querySelector('svg'))
+            onToggleFavorite()
+          }}
           className={cn(
             getStatelessButtonClass(),
             isFavorite && 'text-amber-400 hover:text-amber-300'
           )}
         >
-          <Star size={16} className={isFavorite ? 'fill-current' : undefined} />
+          <Star size={16} className={cn('transition-[fill] duration-200', isFavorite && 'fill-current')} />
         </button>
 
         <Menu>
@@ -146,6 +161,15 @@ export default function NoteTopBar({
               {focusMode ? 'Sair do modo foco' : 'Modo foco'}
             </MenuItem>
             <MenuSeparator />
+            <MenuItem onClick={onExportMarkdown}>
+              <FileDown />
+              Baixar em Markdown
+            </MenuItem>
+            <MenuItem onClick={onPrint}>
+              <Printer />
+              Imprimir ou salvar PDF
+            </MenuItem>
+            <MenuSeparator />
             <MenuItem destructive onClick={onTrash}>
               <Trash2 />
               Mover para a lixeira
@@ -153,20 +177,21 @@ export default function NoteTopBar({
           </MenuContent>
         </Menu>
 
-        <button
-          type="button"
-          title="Compartilhar (em breve)"
-          disabled
-          className={cn(
-            'ml-1 hidden items-center gap-1.5 rounded-md border border-border px-2.5 py-1 sm:inline-flex',
-            'text-xs font-medium text-muted-foreground',
-            'opacity-60'
-          )}
-        >
-          <Share2 size={13} />
-          Compartilhar
-        </button>
+        <SharePopover shareToken={shareToken} onChange={onSetShare} />
       </div>
     </header>
+  )
+}
+
+function popIcon(el: Element | null) {
+  if (!el || typeof el.animate !== 'function') return
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  el.animate(
+    [
+      { transform: 'scale(0.6) rotate(-15deg)' },
+      { transform: 'scale(1.25) rotate(8deg)', offset: 0.6 },
+      { transform: 'scale(1) rotate(0)' },
+    ],
+    { duration: 420, easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)' }
   )
 }

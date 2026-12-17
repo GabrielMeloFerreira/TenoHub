@@ -2,9 +2,10 @@
 
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { draggable } from '@atlaskit/pragmatic-drag-and-drop/element/adapter'
-import { Pin, Star } from 'lucide-react'
+import { BellRing, Pin, Star } from 'lucide-react'
 
 import { collectImageIds } from '@/features/images/constants'
+import { formatReminderTime, isReminderPending } from '@/features/reminders/model'
 import { cn } from '@/lib/utils'
 import type { Note } from '../types'
 import { formatRelativePast, previewFromDoc } from '../utils'
@@ -53,9 +54,9 @@ function NoteCard({ note, isSelected, onSelect, snippet, draggableCard = true }:
       onClick={() => onSelect(note.id)}
       aria-current={isSelected ? 'true' : undefined}
       className={cn(
-        'flex w-full flex-col gap-1 rounded-[10px] border border-transparent bg-card p-3 text-left transition-colors hover:bg-muted',
+        'flex w-full flex-col gap-1 rounded-[10px] border border-transparent bg-card p-3 text-left transition-[background-color,border-color,opacity,scale] duration-200 hover:bg-muted active:scale-[0.99]',
         isSelected && 'border-primary bg-muted',
-        dragging && 'opacity-50'
+        dragging && 'scale-[0.98] opacity-50'
       )}
     >
       <span className="flex min-w-0 items-center gap-1.5">
@@ -70,6 +71,13 @@ function NoteCard({ note, isSelected, onSelect, snippet, draggableCard = true }:
         >
           {note.title || 'Sem título'}
         </span>
+        {isReminderPending(note) && (
+          <BellRing
+            size={12}
+            aria-label={`Lembrete: ${formatReminderTime(new Date(note.remindAt!))}`}
+            className="shrink-0 text-primary"
+          />
+        )}
         {note.isFavorite && (
           <Star size={12} aria-label="Favorita" className="shrink-0 fill-current text-amber-400" />
         )}

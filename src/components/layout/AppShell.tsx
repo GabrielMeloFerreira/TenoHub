@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import {
   Calendar,
@@ -8,6 +8,7 @@ import {
   ChartGantt,
   Download,
   FilePlus,
+  FolderDown,
   LogOut,
   Moon,
   MoveHorizontal,
@@ -47,7 +48,7 @@ import { useNotes } from '@/features/notes/hooks/useNotes'
 import { sortNotes } from '@/features/notes/sync/merge'
 import type { Note } from '@/features/notes/types'
 import SearchPanel from '@/features/search/components/SearchPanel'
-import ProView from '@/features/pro/components/ProView'
+import ProView, { type CheckoutReturn } from '@/features/pro/components/ProView'
 import SettingsView from '@/features/settings/components/SettingsView'
 import TagList from '@/features/tags/components/TagList'
 import { useTags } from '@/features/tags/hooks/useTags'
@@ -58,8 +59,10 @@ import { useTasks } from '@/features/tasks/hooks/useTasks'
 import type { Automation } from '@/features/tasks/automations'
 import type { Task, TaskColumn } from '@/features/tasks/types'
 import TrashView from '@/features/trash/components/TrashView'
+import { exportAllNotes } from '@/features/notes/export/download'
+import { useReminderNotifier } from '@/features/reminders/useReminderNotifier'
 import { mutate } from '@/lib/mutate'
-import type { PlanInfo } from '@/lib/plan'
+import type { BillingInfo, PlanInfo } from '@/lib/plan'
 import { mutationKeys, queryKeys } from '@/lib/query-keys'
 import { toast } from '@/lib/toast'
 import { readStoredNoteLayout, readStoredTaskView, useUiStore, type ListFilter, type View } from '@/stores/ui-store'
@@ -77,6 +80,7 @@ interface AppShellProps {
   initialAutomations: Automation[]
   appearance: Appearance | null
   plan: PlanInfo
+  billing: BillingInfo
   user: AppUser
 }
 
@@ -100,6 +104,7 @@ export default function AppShell({
   initialAutomations,
   appearance,
   plan,
+  billing,
   user,
 }: AppShellProps) {
   const qc = useQueryClient()
@@ -134,8 +139,18 @@ export default function AppShell({
   // open = barra lateral aberta no desktop (Ctrl/⌘ B alterna; no celular vira gaveta).
   const { isMobile, setOpenMobile, open: sidebarOpen } = useSidebar()
 
-  const { notes, createNote, updateContent, flushNote, setFavorite, setPinned, moveNote, trashNote } =
-    notesApi
+  const {
+    notes,
+    createNote,
+    updateContent,
+    flushNote,
+    setFavorite,
+    setPinned,
+    setShare,
+    setReminder,
+    moveNote,
+    trashNote,
+  } = notesApi
   const { folders } = foldersApi
   const { tags, noteIdsByTagId, getTagsForNote, addTagToNote } = tagsApi
 
@@ -285,6 +300,17 @@ export default function AppShell({
     [setListFilter, closeMobileNav]
   )
 
+  /** Baixa todas as notas (ativas) num .zip com Markdown e imagens. */
+  const handleExportAll = useCallback(
+    () =>
+      exportAllNotes(
+        sortedNotes,
+        (folderId) => (folderId ? (folders.find((f) => f.id === folderId)?.name ?? null) : null),
+        tagNamesOf
+      ),
+    [sortedNotes, folders, tagNamesOf]
+  )
+
   /** Abre a tela do Pro (planos e assinatura). */
   const openPro = useCallback(() => {
     setView('pro')
@@ -313,19 +339,73 @@ export default function AppShell({
     [setNoteWidth]
   )
 
-  // Atalhos do ícone do app instalado (manifest): ?tela=tarefas, ?acao=nova-nota…
+  // Volta da página de pagamento do Stripe (?checkout=sucesso|cancelado): aviso na tela do Pro.
+  const [checkoutReturn, setCheckoutReturn] = useState<CheckoutReturn | null>(null)
+
+  /** Abre uma nota ou tarefa (clique no lembrete, na notificação ou no aviso). */
+  const openReminder = useCallback(
+    ({ kind, id }: { kind: 'note' | 'task'; id: string }) => {
+      if (kind === 'note') {
+        setView('notes')
+        handleOpenNote(id)
+      } else {
+        setView('tasks')
+        useUiStore.getState().setOpenTaskId(id)
+      }
+    },
+    [setView, handleOpenNote]
+  )
+
+  useReminderNotifier({ notes, tasks: tasksApi.tasks, onOpen: openReminder })
+
+  /**
+   * Endereços que abrem algo no app: atalhos do ícone instalado (?tela=tarefas,
+   * ?acao=nova-nota…) e notificações de lembrete (?nota=<id>, ?tarefa=<id>).
+   */
+  const openFromUrl = useCallback(
+    (search: string) => {
+      const params = new URLSearchParams(search)
+      const tela = params.get('tela')
+      const acao = params.get('acao')
+      const nota = params.get('nota')
+      const tarefa = params.get('tarefa')
+      const checkout = params.get('checkout')
+      if (checkout === 'sucesso' || checkout === 'cancelado') setCheckoutReturn(checkout)
+      if (tela === 'tarefas') setView('tasks')
+      else if (tela === 'calendario') setView('calendar')
+      else if (tela === 'pro') setView('pro')
+      if (acao === 'nova-nota') handleCreateNote()
+      if (nota) openReminder({ kind: 'note', id: nota })
+      if (tarefa) openReminder({ kind: 'task', id: tarefa })
+      return Boolean(tela || acao || nota || tarefa || checkout)
+    },
+    [setView, handleCreateNote, openReminder]
+  )
+
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search)
-    const tela = params.get('tela')
-    const acao = params.get('acao')
-    if (!tela && !acao) return
-    if (tela === 'tarefas') setView('tasks')
-    else if (tela === 'calendario') setView('calendar')
-    else if (tela === 'pro') setView('pro')
-    if (acao === 'nova-nota') handleCreateNote()
-    window.history.replaceState(null, '', '/')
+    // O endereço só existe no navegador: lido uma vez, na abertura.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (openFromUrl(window.location.search)) window.history.replaceState(null, '', '/')
     // eslint-disable-next-line react-hooks/exhaustive-deps -- só na abertura
   }, [])
+
+  // Clique numa notificação com o app já aberto: o service worker manda o endereço.
+  useEffect(() => {
+    const open = (url: unknown) => {
+      if (typeof url !== 'string') return
+      openFromUrl(new URL(url, window.location.origin).search)
+    }
+    const onWorkerMessage = (e: MessageEvent) => {
+      if (e.data?.type === 'open-url') open(e.data.url)
+    }
+    const onWindowEvent = (e: Event) => open((e as CustomEvent).detail)
+    navigator.serviceWorker?.addEventListener('message', onWorkerMessage)
+    window.addEventListener('tenohub:open-url', onWindowEvent)
+    return () => {
+      navigator.serviceWorker?.removeEventListener('message', onWorkerMessage)
+      window.removeEventListener('tenohub:open-url', onWindowEvent)
+    }
+  }, [openFromUrl])
 
   // ── Atalhos de teclado ───────────────────────────────────────────────────────
   useEffect(() => {
@@ -411,6 +491,14 @@ export default function AppShell({
       focusSession
         ? { id: 'focus-stop', label: 'Encerrar a sessão de foco', icon: TimerOff, group: 'Foco', run: () => stopFocus(qc) }
         : { id: 'focus-start', label: 'Iniciar foco de 25 min', icon: Timer, group: 'Foco', keywords: 'pomodoro', run: () => startFocus(null, 25) },
+      {
+        id: 'export-all',
+        label: 'Exportar todas as notas (.zip)',
+        icon: FolderDown,
+        group: 'Ações',
+        keywords: 'backup baixar markdown md zip exportar',
+        run: () => void handleExportAll().catch(() => toast('Não foi possível exportar as notas.', { type: 'error' })),
+      },
       { id: 'sign-out', label: 'Sair da conta', icon: LogOut, group: 'Ações', keywords: 'logout', run: () => void signOut() },
     ]
     if (installState === 'available') {
@@ -424,7 +512,7 @@ export default function AppShell({
       })
     }
     return list
-  }, [handleCreateNote, setListFilter, setTaskView, setView, qc, focusSession, signOut, appearanceState.saved.theme, installState, isPro, openPro, noteListCollapsed, noteWidth, toggleNoteList, toggleNoteWidth])
+  }, [handleCreateNote, setListFilter, setTaskView, setView, qc, focusSession, signOut, appearanceState.saved.theme, installState, isPro, openPro, noteListCollapsed, noteWidth, toggleNoteList, toggleNoteWidth, handleExportAll])
 
   const handlePaletteCreateTask = useCallback(
     (text: string) => {
@@ -466,6 +554,7 @@ export default function AppShell({
     />
   )
 
+  const noteOpenOnMobile = isMobile && selectedNote !== null && (view === 'notes' || view === 'search')
   // Modo foco só faz sentido com uma nota aberta.
   const inFocus = focusMode && !isMobile && selectedNote !== null && (view === 'notes' || view === 'search')
   // Lista recolhida só no desktop e com nota aberta (sem nota, a lista é o que há para ver).
@@ -486,6 +575,8 @@ export default function AppShell({
       onMove={moveNote}
       onSetFavorite={setFavorite}
       onSetPinned={setPinned}
+      onSetShare={setShare}
+      onSetReminder={setReminder}
       onTrash={handleTrash}
       onAddTag={tagsApi.addTagToNote}
       onRemoveTag={tagsApi.removeTagFromNote}
@@ -493,6 +584,8 @@ export default function AppShell({
       onToggleFocusMode={toggleFocusMode}
       onBack={() => selectNote(null)}
       onCreateNote={handleCreateNote}
+      // O cabeçalho do celular some com a nota aberta: o tempo do foco vem para cá.
+      topBarExtra={isMobile ? <FocusPanel compact /> : undefined}
     />
   )
 
@@ -557,10 +650,18 @@ export default function AppShell({
       )
       break
     case 'settings':
-      content = <SettingsView user={user} plan={plan} onOpenPro={openPro} />
+      content = <SettingsView user={user} plan={plan} onOpenPro={openPro} onExportAll={handleExportAll} />
       break
     case 'pro':
-      content = <ProView plan={plan} onTryThemes={() => setView('settings')} />
+      content = (
+        <ProView
+          plan={plan}
+          billing={billing}
+          checkoutReturn={checkoutReturn}
+          onDismissCheckoutReturn={() => setCheckoutReturn(null)}
+          onTryThemes={() => setView('settings')}
+        />
+      )
       break
     default:
       content = (
@@ -629,7 +730,9 @@ export default function AppShell({
       )}
 
       <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        {isMobile && (
+        {/* Celular com nota aberta: a barra da nota (com o "voltar") já é o cabeçalho;
+            mostrar este também empilharia dois cabeçalhos. */}
+        {isMobile && !noteOpenOnMobile && (
           <div className="flex h-11 shrink-0 items-center gap-2 border-b border-border px-2">
             <SidebarTrigger className="size-8" />
             <span className="truncate text-sm font-medium text-foreground">
@@ -638,7 +741,14 @@ export default function AppShell({
             <FocusPanel compact />
           </div>
         )}
-        <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">{content}</div>
+        {/* key: cada tela entra com um fade. Notas e busca contam como a mesma tela para
+            o editor não ser recriado ao alternar entre elas. */}
+        <div
+          key={view === 'search' ? 'notes' : view}
+          className="relative flex min-h-0 min-w-0 flex-1 animate-appear overflow-hidden"
+        >
+          {content}
+        </div>
       </main>
     </>
   )
