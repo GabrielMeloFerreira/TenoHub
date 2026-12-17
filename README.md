@@ -29,19 +29,24 @@
 - 🏷️ **Tags** — filtre por tag, renomeie e exclua pela barra lateral.
 - ⭐ **Favoritas e fixadas** — favoritas têm filtro próprio; fixadas ficam no topo.
 - 🔎 **Busca** (`Ctrl/⌘ K`) — instantânea, offline, ignora acentos e maiúsculas, aceita `#tag`.
-- 🗑️ **Lixeira** — restaurar, excluir de vez, esvaziar; "Desfazer" logo após excluir.
-- ✅ **Tarefas** no estilo Planner/ClickUp: **Lista** agrupada por coluna (ou por prazo) com prazo, prioridade, checklist e foco; **Quadro** kanban com **colunas personalizadas** (criar, renomear, cor, tipo, reordenar, excluir) e arrastar e soltar; **Cronograma** (Gantt: arraste as barras para mudar as datas). Checklist com progresso, prioridade, início/prazo, descrição e nota vinculada; adição rápida em linguagem natural (`Pagar boleto sexta !alta`); resumo com sequência de dias e tempo focado.
+- 🗂️ **Lista de notas** com filtro rápido por título (`/` para focar, `Enter` abre a primeira), filtros combináveis (favoritas, fixadas, com lembrete, compartilhadas, com imagens, com checklist e período), ordenação (editadas, criadas ou A–Z) e visualização em **lista ou 2 colunas**.
+- ↔️ **Painéis redimensionáveis** — arraste a borda da barra lateral ou da lista para mudar a largura; arrastando até o fim, o painel fecha (a barra lateral volta pelo botão na borda da tela; a lista, pelo botão no topo da nota ou `Ctrl/⌘ \`). Duplo clique volta ao tamanho padrão; pelo teclado, setas (`Shift` para pular mais), `Home` e `End`. As larguras ficam salvas no aparelho.
+- 🗑️ **Lixeira** — restaurar, excluir de vez, esvaziar; "Desfazer" logo após excluir. Toda exclusão definitiva (e excluir pasta, tag, coluna ou tarefa) pede confirmação numa janela do app.
+- ✅ **Tarefas** no estilo Planner/ClickUp: **Lista** agrupada por coluna (ou por prazo) com prazo, prioridade, checklist e foco; **Quadro** kanban com **colunas personalizadas** (criar, renomear, cor, tipo, reordenar, excluir) e arrastar e soltar; **Cronograma** (Gantt: arraste as barras para mudar as datas). Checklist com progresso, prioridade, início/prazo, descrição e nota vinculada; adição rápida em linguagem natural (`Pagar boleto sexta !alta`); painel com tarefas de hoje (com barra de progresso), concluídas na semana (com gráfico dos últimos 7 dias), sequência de dias e tempo focado; **modo compacto** que esconde o cabeçalho e deixa mais espaço para a lista e o quadro.
 - ⚡ **Automações** simples ("quando a tarefa entrar em X, então…", "quando o checklist for concluído…"). Grátis: até 3 ativas; Pro: ilimitadas.
 - ⏱️ **Modo foco (Pomodoro)** por tarefa, com painel na barra lateral (como o de voz do Discord), tempo na aba e notificação no fim.
 - ⌨️ **Paleta de comandos** (`Ctrl/⌘ K`): buscar notas e tarefas, navegar, criar e trocar o tema pelo teclado.
 - 📅 **Calendário** em tela própria, com os prazos das tarefas.
 - 🎉 Confete ao concluir uma tarefa (dá para desligar).
-- ✨ **Animações discretas**: telas e listas entram em cascata, o check da tarefa dá um "pop" e risca o título, a nota desliza no celular e a troca de tema faz um fade. Tudo desliga com "reduzir movimento" do sistema.
+- ✨ **Animações discretas**: trocar de tela, de seção nas configurações e de visualização nas tarefas tem transição; listas entram em cascata, o check da tarefa dá um "pop" e risca o título, a nota desliza no celular e a troca de tema faz um fade. Tudo desliga com "reduzir movimento" do sistema.
 - 🎨 **Aparência** no estilo do Discord: temas Papel, Escuro, Grafite, Onyx e Sistema, 5 cores de destaque, tamanho do texto e fonte das notas — salvos na conta e aplicados sem piscar. No **Pro**: 6 temas de cor com gradiente e cor de destaque personalizada (quem é grátis experimenta em prévia).
 - 📱 **App instalável (PWA)**: ícone na tela inicial, tela cheia, atalhos no ícone e abre sem internet. 🎯 Modo foco no editor.
 - 🔗 **Compartilhar por link** — link público só de leitura, que você desliga quando quiser.
 - 🔔 **Lembretes** em notas e tarefas, com notificação do sistema (e com o app fechado, via Web Push).
-- 📤 **Exportar** — nota em Markdown ou PDF (imprimir), e todas as notas num .zip com as imagens.
+- 📤 **Exportar** — nota em Markdown ou PDF (imprimir), e tudo num .zip: notas com as imagens e as tarefas em `tarefas.csv` (abre no Excel/Planilhas).
+- ⚙️ **Configurações** com navegação lateral (abas no celular): perfil, aparência, notificações, aplicativo, plano, dados, conta e atalhos.
+- 💬 **Enviar feedback** de dentro do app (problema, ideia, elogio) — também pela paleta de comandos.
+- 🧨 **Excluir a conta** — apaga notas, tarefas, imagens e o login, e cancela a assinatura Pro; pede para digitar `EXCLUIR`.
 - 🔐 **Login** com e-mail/senha ou Google, confirmação de e-mail e "esqueci minha senha" (Supabase Auth).
 
 ### 🛣️ Próximos passos
@@ -94,6 +99,7 @@ Acesse [http://localhost:3000](http://localhost:3000).
 | `DIRECT_URL` | Mesma tela, *Direct connection* (porta 5432) — usada só pelas migrations. Ela só funciona por IPv6: se a sua rede não tiver, use a do *Session pooler* (também porta 5432) |
 | `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Project Settings › API |
 | `NEXT_PUBLIC_SITE_URL` | URL pública do site (produção). Vazia em desenvolvimento |
+| `SUPABASE_SERVICE_ROLE_KEY` | Project Settings › API › `service_role`. **Só no servidor**, nunca com `NEXT_PUBLIC_`. Usada pelas imagens do link compartilhado e para excluir a conta (sem ela, o link abre sem as imagens e excluir a conta fica indisponível) |
 
 ### Configuração do Supabase
 
@@ -147,6 +153,16 @@ Notas (sino no topo) e tarefas (painel da tarefa) aceitam um lembrete: atalhos (
   3. Cada pessoa liga em **Configurações › Notificações › Avisar mesmo com o app fechado** (no iPhone/iPad, só com o app instalado na Tela de Início, iOS 16.4+).
 
 Quem avisa primeiro "pega" o lembrete no banco (`reminded_at`): o mesmo lembrete não chega duas vezes. Sair da conta desliga o push daquele aparelho.
+
+### Feedback e exclusão de conta
+
+**Configurações › Enviar feedback** grava na tabela `feedback` (migration `0013`): tipo, mensagem, a tela em que a pessoa estava, navegador e tamanho da tela. O e-mail só é guardado se a pessoa marcar "Pode me responder por e-mail". Limite de 5 envios por hora por conta. Para ler, no **SQL Editor**:
+
+```sql
+select created_at, kind, message, email, context from feedback order by created_at desc;
+```
+
+**Configurações › Conta e segurança › Excluir conta** precisa de `SUPABASE_SERVICE_ROLE_KEY`. A ordem é pensada para não deixar nada pela metade: primeiro cancela a assinatura no cartão no Stripe (se falhar, para e nada é apagado), depois apaga as imagens do Storage, os dados do banco numa transação só e, por fim, o login no Supabase Auth.
 
 ### Instalar como app (PWA)
 
