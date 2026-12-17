@@ -16,7 +16,7 @@ import {
   User,
 } from 'lucide-react'
 
-import UserAvatar from '@/components/layout/UserAvatar'
+import AvatarEditor from '@/features/account/components/AvatarEditor'
 import DeleteAccount from '@/features/account/components/DeleteAccount'
 import FeedbackForm from '@/features/account/components/FeedbackForm'
 import { useIsMac } from '@/components/layout/NavSidebar'
@@ -35,7 +35,7 @@ import { cn } from '@/lib/utils'
 import { useUiStore, type SettingsSection } from '@/stores/ui-store'
 
 interface SettingsViewProps {
-  user: { name: string; email: string; avatarUrl: string | null }
+  user: { name: string; email: string; avatarUrl: string | null; hasCustomAvatar: boolean }
   plan: PlanInfo
   onOpenPro: () => void
   /** Baixa todas as notas num .zip; devolve quantas foram. */
@@ -211,12 +211,9 @@ function ProfileForm({ user }: { user: SettingsViewProps['user'] }) {
   const [state, formAction, pending] = useActionState<AuthState, FormData>(updateProfile, null)
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex items-center gap-3">
-        <UserAvatar name={user.name} avatarUrl={user.avatarUrl} className="size-14" />
-        <div className="min-w-0 text-sm">
-          <p className="truncate font-medium text-foreground">{user.name}</p>
-          <p className="truncate text-muted-foreground">{user.email}</p>
-        </div>
+      <div className="flex flex-col gap-1">
+        <AvatarEditor name={user.name} avatarUrl={user.avatarUrl} hasCustomAvatar={user.hasCustomAvatar} />
+        <p className="mt-2 truncate text-sm text-muted-foreground">{user.email}</p>
       </div>
       <form action={formAction} className="flex max-w-sm flex-col gap-2">
         <label htmlFor="profile-name" className="text-xs text-muted-foreground">

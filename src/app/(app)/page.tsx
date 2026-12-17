@@ -1,4 +1,5 @@
 import AppShell from '@/components/layout/AppShell'
+import { avatarUrlFrom, customAvatarId } from '@/features/account/avatar'
 import { getAppearance } from '@/features/appearance/server/queries'
 import { listFolders } from '@/features/folders/server/queries'
 import { listNotes } from '@/features/notes/server/queries'
@@ -47,7 +48,6 @@ export default async function Home() {
     (meta.full_name as string | undefined) ??
     user.email?.split('@')[0] ??
     'você'
-  const avatarUrl = (meta.avatar_url as string | undefined) ?? (meta.picture as string | undefined)
 
   return (
     <AppShell
@@ -61,7 +61,12 @@ export default async function Home() {
       appearance={appearance}
       plan={plan}
       billing={billing}
-      user={{ name, email: user.email ?? '', avatarUrl: avatarUrl ?? null }}
+      user={{
+        name,
+        email: user.email ?? '',
+        avatarUrl: avatarUrlFrom(meta),
+        hasCustomAvatar: customAvatarId(meta) !== null,
+      }}
     />
   )
 }

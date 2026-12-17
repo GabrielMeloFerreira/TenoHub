@@ -78,7 +78,7 @@ import {
 import NavSidebar from './NavSidebar'
 import ResizeHandle from './ResizeHandle'
 
-export type AppUser = { name: string; email: string; avatarUrl: string | null }
+export type AppUser = { name: string; email: string; avatarUrl: string | null; hasCustomAvatar: boolean }
 
 interface AppShellProps {
   initialNotes: Note[]
