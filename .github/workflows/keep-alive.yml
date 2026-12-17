@@ -1,0 +1,31 @@
+name: Manter o Supabase ativo
+
+# O plano grátis do Supabase pausa o projeto depois de 7 dias sem uso. Uma vez por dia
+# este job chama /api/health, que faz uma consulta no banco e uma requisição ao login do
+# Supabase (conta como uso). Se falhar (site fora do ar, projeto já pausado), o GitHub
+# avisa por e-mail.
+#
+# Endereço do site: variável SITE_URL do repositório (Settings › Secrets and variables ›
+# Actions › Variables) ou, sem ela, o endereço da Vercel abaixo.
+# Atenção: em repositório público, o GitHub desliga agendamentos depois de 60 dias sem
+# nenhum commit; ele avisa por e-mail e dá para religar na aba Actions.
+
+on:
+  schedule:
+    - cron: '23 11 * * *' # todo dia às 11:23 UTC (8:23 em Brasília)
+  workflow_dispatch: # botão "Run workflow" na aba Actions, para testar na hora
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Chamar /api/health
+        env:
+          SITE_URL: ${{ vars.SITE_URL || 'https://tenohub.vercel.app' }}
+        run: |
+          curl --fail-with-body --silent --show-error \
+            --retry 3 --retry-delay 20 --retry-all-errors --max-time 30 \
+            "$SITE_URL/api/health"

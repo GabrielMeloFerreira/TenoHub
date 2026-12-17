@@ -18,6 +18,7 @@ import {
   Trash2,
 } from 'lucide-react'
 
+import { confirmAction } from '@/components/ui/confirm-dialog'
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from '@/components/ui/menu'
 import { FOLDER_COLORS, folderColorLabel } from '@/features/folders/colors'
 import { isReminderPending } from '@/features/reminders/model'
@@ -209,7 +210,12 @@ function BoardColumn({
     const detail = tasks.length
       ? ` As ${tasks.length} tarefas dela vão para “${target.name}”.`
       : ''
-    if (confirm(`Excluir a coluna “${column.name}”?${detail}`)) onDelete(target.id)
+    void confirmAction({
+      title: `Excluir a coluna “${column.name}”?`,
+      description: detail.trim() || 'A coluna está vazia.',
+      confirmLabel: 'Excluir coluna',
+      destructive: true,
+    }).then((ok) => ok && onDelete(target.id))
   }
 
   return (

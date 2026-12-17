@@ -8,6 +8,7 @@ import {
 } from '@atlaskit/pragmatic-drag-and-drop/element/adapter'
 import { MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react'
 
+import { confirmAction } from '@/components/ui/confirm-dialog'
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from '@/components/ui/menu'
 import { cn } from '@/lib/utils'
 import { FOLDER_COLORS, colorClass, folderColorLabel, type FolderColor } from '../colors'
@@ -53,10 +54,14 @@ export default function FolderList({
     setRenamingId(id)
   }
 
-  function handleDelete(folder: FolderWithCount) {
-    if (confirm(`Excluir a pasta "${folder.name}"? As notas dela não serão apagadas.`)) {
-      onDelete(folder.id)
-    }
+  async function handleDelete(folder: FolderWithCount) {
+    const ok = await confirmAction({
+      title: `Excluir a pasta "${folder.name}"?`,
+      description: 'As notas dela não são apagadas: elas ficam em "Todas as notas", sem pasta.',
+      confirmLabel: 'Excluir pasta',
+      destructive: true,
+    })
+    if (ok) onDelete(folder.id)
   }
 
   function handleDropFolder(sourceId: string, targetId: string) {

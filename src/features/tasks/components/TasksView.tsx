@@ -1,7 +1,21 @@
 'use client'
 
 import { useCallback, useMemo, useState } from 'react'
-import { ChartGantt, Eye, EyeOff, ListTodo, Search, SquareKanban, Zap } from 'lucide-react'
+import {
+  CalendarCheck,
+  ChartGantt,
+  Eye,
+  EyeOff,
+  Flame,
+  ListTodo,
+  PanelTopClose,
+  PanelTopOpen,
+  Search,
+  SquareKanban,
+  Timer,
+  TrendingUp,
+  Zap,
+} from 'lucide-react'
 
 import type { Note } from '@/features/notes/types'
 import { staggerRef } from '@/lib/stagger'
@@ -60,6 +74,9 @@ export default function TasksView(props: TasksViewProps) {
   const [hideDone, setHideDone] = useState(false)
   const [groupBy, setGroupBy] = useState<ListGroupBy>('column')
   const sessions = useFocusSessions()
+  const compact = useUiStore((s) => s.tasksCompact)
+  const setCompact = useUiStore((s) => s.setTasksCompact)
+  const activeAutomations = automations.filter((a) => a.enabled).length
 
   const noteTitles = useMemo(() => new Map(notes.map((n) => [n.id, n.title])), [notes])
 
@@ -83,6 +100,8 @@ export default function TasksView(props: TasksViewProps) {
     let todayOpen = 0
     let doneThisWeek = 0
     let doneLastWeek = 0
+    // Concluídas por dia nos últimos 7 dias (o último é hoje), para o mini gráfico.
+    const week = [0, 0, 0, 0, 0, 0, 0]
     for (const t of tasks) {
       if (t.status !== 'done') open++
       if (isOverdue(t, now)) overdue++
@@ -92,6 +111,8 @@ export default function TasksView(props: TasksViewProps) {
       }
       if (t.completedAt) {
         const at = toDate(t.completedAt)
+        const ago = dayDiff(at, now)
+        if (ago >= 0 && ago < 7) week[6 - ago]++
         if (dayDiff(weekStart, at) >= 0) doneThisWeek++
         else if (dayDiff(lastWeekStart, at) >= 0) doneLastWeek++
       }
@@ -113,6 +134,7 @@ export default function TasksView(props: TasksViewProps) {
       streak: completionStreak(tasks, now),
       focusToday,
       focusWeek,
+      week,
     }
   }, [tasks, sessions])
 
@@ -130,36 +152,43 @@ export default function TasksView(props: TasksViewProps) {
 
   return (
     <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-      <header className="shrink-0 border-b border-border px-4 pt-6 md:px-8">
-        <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-          <div>
-            <h2 className="font-serif text-3xl leading-tight font-normal tracking-tight text-foreground">
-              Suas <em className="text-primary">tarefas</em>
-            </h2>
-            <p className="mt-1 text-xs text-muted-foreground first-letter:uppercase">
-              {new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })}
-            </p>
+      <header className="shrink-0 border-b border-border px-4 md:px-8">
+        {compact ? (
+          // Compacto: uma linha só (adição rápida + ações), o resto da tela fica para as tarefas.
+          <div className="flex animate-appear items-center gap-2 pt-3">
+            <QuickAdd onCreate={onCreate} className="min-w-0 flex-1" />
+            <AutomationsButton count={activeAutomations} onClick={() => setAutomationsOpen(true)} iconOnly />
+            <CompactToggle compact onToggle={() => setCompact(false)} />
           </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setAutomationsOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-amber-500/50 hover:bg-amber-500/10"
-            >
-              <Zap size={14} className="text-amber-500" />
-              Automações
-              {automations.filter((a) => a.enabled).length > 0 && (
-                <span className="rounded-full bg-amber-500/15 px-1.5 text-[10px] text-amber-600 tabular-nums dark:text-amber-400">
-                  {automations.filter((a) => a.enabled).length}
-                </span>
-              )}
-            </button>
+        ) : (
+          <div className="animate-appear pt-6">
+            <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+              <div>
+                <h2 className="font-serif text-3xl leading-tight font-normal tracking-tight text-foreground">
+                  Suas <em className="text-primary">tarefas</em>
+                </h2>
+                <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                  <span className="first-letter:uppercase">
+                    {new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })}
+                  </span>
+                  {stats.open > 0 && (
+                    <span className="rounded-full bg-muted px-2 py-0.5 tabular-nums">
+                      {stats.open} em aberto{stats.overdue ? ` · ${stats.overdue} ${stats.overdue === 1 ? 'atrasada' : 'atrasadas'}` : ''}
+                    </span>
+                  )}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <AutomationsButton count={activeAutomations} onClick={() => setAutomationsOpen(true)} />
+                <CompactToggle compact={false} onToggle={() => setCompact(true)} />
+              </div>
+            </div>
+
+            <StatsStrip stats={stats} />
+
+            <QuickAdd onCreate={onCreate} className="mt-5" />
           </div>
-        </div>
-
-        <StatsStrip stats={stats} />
-
-        <QuickAdd onCreate={onCreate} className="mt-5" />
+        )}
 
         <div className="mt-4 flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
           <nav aria-label="Visualizações" className="-mb-px flex gap-1 overflow-x-auto">
@@ -236,8 +265,10 @@ export default function TasksView(props: TasksViewProps) {
       </header>
 
       <div
+        // key: trocar entre Lista, Quadro e Cronograma entra com a mesma animação das telas.
+        key={view}
         className={cn(
-          'min-h-0 flex-1',
+          'min-h-0 flex-1 animate-view-in',
           view === 'list' ? 'overflow-y-auto px-3 md:px-8' : 'overflow-hidden pt-5',
           view === 'timeline' && 'px-4 pb-4 md:px-8'
         )}
@@ -306,6 +337,7 @@ type Stats = {
   streak: number
   focusToday: number
   focusWeek: number
+  week: number[]
 }
 
 function minutesLabel(min: number) {
@@ -318,55 +350,159 @@ function minutesLabel(min: number) {
 /** Resumo no topo: o que falta hoje, ritmo da semana, sequência e foco. */
 function StatsStrip({ stats }: { stats: Stats }) {
   const diff = stats.doneThisWeek - stats.doneLastWeek
-  const cards = [
-    {
-      label: 'Para hoje',
-      value: String(stats.todayOpen),
-      suffix: stats.todayTotal ? ` / ${stats.todayTotal}` : '',
-      hint: stats.overdue
-        ? `${stats.overdue} ${stats.overdue === 1 ? 'atrasada' : 'atrasadas'}`
-        : stats.todayTotal && !stats.todayOpen
-          ? 'tudo feito por hoje 🎉'
-          : `${stats.open} em aberto no total`,
-      tone: stats.overdue ? 'text-destructive' : undefined,
-    },
-    {
-      label: 'Concluídas na semana',
-      value: String(stats.doneThisWeek),
-      hint: stats.doneLastWeek === 0 ? 'semana passada: 0' : `${diff >= 0 ? '+' : ''}${diff} vs semana passada`,
-      tone: diff > 0 ? 'text-emerald-500' : undefined,
-    },
-    {
-      label: 'Sequência',
-      value: `${stats.streak}`,
-      suffix: stats.streak === 1 ? ' dia' : ' dias',
-      hint: stats.streak ? '🔥 concluindo algo todo dia' : 'conclua uma tarefa para começar',
-      tone: stats.streak >= 3 ? 'text-orange-500' : undefined,
-    },
-    {
-      label: 'Tempo focado hoje',
-      value: minutesLabel(stats.focusToday),
-      hint: `${minutesLabel(stats.focusWeek)} na semana`,
-    },
-  ]
+  const todayDone = stats.todayTotal - stats.todayOpen
+  const weekMax = Math.max(1, ...stats.week)
 
   return (
-    // Celular: faixa que rola para o lado; desktop: quatro colunas.
-    // scroll-px-4: o encaixe (snap) respeita a margem, senão o 1º cartão cola na borda.
-    <div ref={staggerRef} data-entering="" className="stagger -mx-4 mt-5 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1 md:mx-0 md:scroll-px-0 md:px-0 lg:grid lg:grid-cols-4 lg:overflow-visible">
-      {cards.map((c) => (
-        <div
-          key={c.label}
-          className="min-w-[10rem] shrink-0 snap-start rounded-xl border border-border bg-card/60 px-4 py-3 lg:min-w-0"
-        >
-          <div className="text-[11px] font-medium text-muted-foreground">{c.label}</div>
-          <div className="mt-0.5 text-xl font-semibold text-foreground tabular-nums">
-            {c.value}
-            {c.suffix && <small className="text-sm font-normal text-muted-foreground">{c.suffix}</small>}
+    // Celular: grade 2×2 (os quatro cartões à vista); desktop largo: uma linha só.
+    <div ref={staggerRef} data-entering="" className="stagger mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <StatCard
+        icon={CalendarCheck}
+        tone="primary"
+        label="Para hoje"
+        value={String(stats.todayOpen)}
+        suffix={stats.todayTotal ? ` / ${stats.todayTotal}` : ''}
+        hint={
+          stats.overdue
+            ? `${stats.overdue} ${stats.overdue === 1 ? 'atrasada' : 'atrasadas'}`
+            : stats.todayTotal && !stats.todayOpen
+              ? 'tudo feito por hoje 🎉'
+              : `${stats.open} em aberto no total`
+        }
+        hintTone={stats.overdue ? 'text-destructive' : undefined}
+      >
+        {stats.todayTotal > 0 && (
+          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
+            <div
+              className="h-full rounded-full bg-primary transition-[width] duration-700 ease-out-soft"
+              style={{ width: `${(todayDone / stats.todayTotal) * 100}%` }}
+            />
           </div>
-          <div className={cn('mt-0.5 truncate text-[11px] text-muted-foreground', c.tone)}>{c.hint}</div>
+        )}
+      </StatCard>
+
+      <StatCard
+        icon={TrendingUp}
+        tone="emerald"
+        label="Concluídas na semana"
+        value={String(stats.doneThisWeek)}
+        hint={stats.doneLastWeek === 0 ? 'semana passada: 0' : `${diff >= 0 ? '+' : ''}${diff} vs semana passada`}
+        hintTone={diff > 0 ? 'text-emerald-600 dark:text-emerald-400' : undefined}
+      >
+        {/* Mini gráfico: uma barra por dia, hoje na ponta direita. */}
+        <div className="mt-2 flex h-6 items-end gap-1" aria-label="Concluídas por dia nos últimos 7 dias">
+          {stats.week.map((n, i) => (
+            <span
+              key={i}
+              title={`${n} ${n === 1 ? 'concluída' : 'concluídas'}`}
+              className={cn('flex-1 origin-bottom animate-rise rounded-sm', i === 6 ? 'bg-emerald-500' : 'bg-emerald-500/35')}
+              style={{ height: `${Math.max(12, (n / weekMax) * 100)}%`, animationDelay: `${i * 40}ms` }}
+            />
+          ))}
         </div>
-      ))}
+      </StatCard>
+
+      <StatCard
+        icon={Flame}
+        tone="orange"
+        label="Sequência"
+        value={String(stats.streak)}
+        suffix={stats.streak === 1 ? ' dia' : ' dias'}
+        hint={stats.streak ? 'concluindo algo todo dia' : 'conclua uma tarefa para começar'}
+        hintTone={stats.streak >= 3 ? 'text-orange-600 dark:text-orange-400' : undefined}
+      />
+
+      <StatCard
+        icon={Timer}
+        tone="sky"
+        label="Tempo focado hoje"
+        value={minutesLabel(stats.focusToday)}
+        hint={`${minutesLabel(stats.focusWeek)} na semana`}
+      />
     </div>
+  )
+}
+
+const TONES = {
+  primary: 'bg-primary/12 text-primary',
+  emerald: 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-400',
+  orange: 'bg-orange-500/12 text-orange-600 dark:text-orange-400',
+  sky: 'bg-sky-500/12 text-sky-600 dark:text-sky-400',
+} as const
+
+function StatCard({
+  icon: Icon,
+  tone,
+  label,
+  value,
+  suffix,
+  hint,
+  hintTone,
+  children,
+}: {
+  icon: typeof Flame
+  tone: keyof typeof TONES
+  label: string
+  value: string
+  suffix?: string
+  hint: string
+  hintTone?: string
+  children?: React.ReactNode
+}) {
+  return (
+    <div className="group min-w-0 rounded-xl border border-border bg-card/60 px-3.5 py-3 transition-[border-color,box-shadow,translate] duration-200 hover:-translate-y-0.5 hover:border-muted-foreground/30 hover:shadow-sm sm:px-4">
+      <div className="flex items-center gap-2">
+        <span className={cn('flex size-6 shrink-0 items-center justify-center rounded-md', TONES[tone])}>
+          <Icon size={13} />
+        </span>
+        <span className="min-w-0 text-[11px] leading-tight font-medium text-muted-foreground">{label}</span>
+      </div>
+      <div className="mt-1.5 text-xl font-semibold text-foreground tabular-nums">
+        {value}
+        {suffix && <small className="text-sm font-normal text-muted-foreground">{suffix}</small>}
+      </div>
+      <div className={cn('mt-0.5 truncate text-[11px] text-muted-foreground', hintTone)}>{hint}</div>
+      {children}
+    </div>
+  )
+}
+
+function AutomationsButton({ count, onClick, iconOnly = false }: { count: number; onClick: () => void; iconOnly?: boolean }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title="Automações"
+      aria-label={iconOnly ? 'Automações' : undefined}
+      className={cn(
+        'inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-border text-xs font-medium text-foreground transition-colors hover:border-amber-500/50 hover:bg-amber-500/10',
+        iconOnly ? 'p-2' : 'px-3 py-1.5'
+      )}
+    >
+      <Zap size={14} className="text-amber-500" />
+      {!iconOnly && 'Automações'}
+      {count > 0 && (
+        <span className="rounded-full bg-amber-500/15 px-1.5 text-[10px] text-amber-600 tabular-nums dark:text-amber-400">
+          {count}
+        </span>
+      )}
+    </button>
+  )
+}
+
+/** Compactar: esconde o título e o resumo para a lista/quadro ganharem a tela. */
+function CompactToggle({ compact, onToggle }: { compact: boolean; onToggle: () => void }) {
+  const label = compact ? 'Mostrar o resumo' : 'Compactar (esconder o resumo)'
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      title={label}
+      aria-label={label}
+      aria-pressed={compact}
+      className="inline-flex shrink-0 items-center justify-center rounded-lg border border-border p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+    >
+      {compact ? <PanelTopOpen size={14} /> : <PanelTopClose size={14} />}
+    </button>
   )
 }

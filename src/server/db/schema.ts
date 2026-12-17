@@ -229,6 +229,28 @@ export const billingGrants = pgTable('billing_grants', {
 })
 
 /**
+ * Feedback enviado pelo app (Configurações › Enviar feedback). Lido pelo dono no painel
+ * do Supabase (Table Editor). O e-mail só é guardado quando a pessoa aceita resposta.
+ */
+export const feedback = pgTable(
+  'feedback',
+  {
+    id: uuid('id').primaryKey(),
+    userId: uuid('user_id').notNull(),
+    kind: text('kind').$type<'bug' | 'idea' | 'praise' | 'other'>().notNull(),
+    message: text('message').notNull(),
+    email: text('email'),
+    // Onde a pessoa estava e com qual navegador (ajuda a reproduzir bugs).
+    context: jsonb('context').$type<Record<string, unknown>>().notNull().default({}),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('feedback_user_created_idx').on(t.userId, t.createdAt),
+    check('feedback_kind_check', sql`${t.kind} in ('bug', 'idea', 'praise', 'other')`),
+  ]
+)
+
+/**
  * Aparelhos que aceitaram notificações (Web Push). Um por navegador/app instalado; o
  * endpoint é único. Removido quando o serviço de push diz que expirou (404/410).
  */

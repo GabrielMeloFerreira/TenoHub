@@ -56,6 +56,8 @@ interface NavSidebarProps {
   onOpenPalette: () => void
   /** Sessão de foco em andamento (painel estilo "conectado em voz" do Discord). */
   focusPanel?: React.ReactNode
+  /** Largura no desktop (arrastável). */
+  width?: number
 }
 
 export default function NavSidebar({
@@ -72,6 +74,7 @@ export default function NavSidebar({
   onCreateNote,
   onOpenPalette,
   focusPanel,
+  width,
 }: NavSidebarProps) {
   const { isMobile, setOpenMobile } = useSidebar()
   const { signOut, pending: signingOut } = useSignOut()
@@ -89,6 +92,7 @@ export default function NavSidebar({
     <Sidebar
       collapsible={isMobile ? 'offcanvas' : 'none'}
       className="h-svh shrink-0 border-r border-border"
+      style={width ? ({ '--sidebar-width': `${width}px` } as React.CSSProperties) : undefined}
     >
       <SidebarHeader className="p-3">
         <div className="flex items-center gap-2">

@@ -3,6 +3,7 @@
 import { useCallback, useState } from 'react'
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 
+import { confirmAction } from '@/components/ui/confirm-dialog'
 import { clearRecentWrites } from '@/lib/pending-writes'
 import { resetSyncCursors } from '@/lib/sync'
 import { clearPendingUploads, waitForUploads } from '@/features/images/upload'
@@ -45,9 +46,14 @@ export function useSignOut() {
     const idle = writesIdle && uploadsIdle
     if (
       !idle &&
-      !window.confirm(
-        'Algumas alterações ainda não foram sincronizadas e serão perdidas se você sair agora. Sair mesmo assim?'
-      )
+      !(await confirmAction({
+        title: 'Sair sem sincronizar?',
+        description:
+          'Algumas alterações ainda não chegaram ao servidor e serão perdidas se você sair agora. Espere a conexão voltar ou saia mesmo assim.',
+        confirmLabel: 'Sair mesmo assim',
+        cancelLabel: 'Esperar',
+        destructive: true,
+      }))
     ) {
       setPending(false)
       return

@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { Hash, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
 
+import { confirmAction } from '@/components/ui/confirm-dialog'
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@/components/ui/menu'
 import { cn } from '@/lib/utils'
 import type { Tag } from '../types'
@@ -47,7 +48,12 @@ export default function TagList({ tags, counts, selectedId, onSelect, onRename, 
   function handleDelete(tag: Tag) {
     const count = counts.get(tag.id) ?? 0
     const detail = count > 0 ? ` Ela será removida de ${count} ${count === 1 ? 'nota' : 'notas'}.` : ''
-    if (confirm(`Excluir a tag #${tag.name}?${detail}`)) onDelete(tag.id)
+    void confirmAction({
+      title: `Excluir a tag #${tag.name}?`,
+      description: `${detail.trim() || 'Nenhuma nota usa esta tag.'} As notas não são apagadas.`,
+      confirmLabel: 'Excluir tag',
+      destructive: true,
+    }).then((ok) => ok && onDelete(tag.id))
   }
 
   return (

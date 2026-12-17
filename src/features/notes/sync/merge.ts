@@ -42,10 +42,22 @@ export function mergeNotes(
   return result
 }
 
-/** Ordem da lista: fixadas primeiro, depois as editadas mais recentemente. */
-export function sortNotes(notes: Note[]): Note[] {
+const collator = new Intl.Collator('pt-BR', { sensitivity: 'base', numeric: true })
+
+/**
+ * Ordem da lista: fixadas primeiro; depois as editadas mais recentemente (padrão), as
+ * criadas mais recentemente ou o título de A a Z (sem título por último).
+ */
+export function sortNotes(notes: Note[], by: 'updated' | 'created' | 'title' = 'updated'): Note[] {
   return [...notes].sort((a, b) => {
     if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1
+    if (by === 'title') {
+      const ta = a.title.trim()
+      const tb = b.title.trim()
+      if (!ta !== !tb) return ta ? -1 : 1
+      return collator.compare(ta, tb) || toTime(b.updatedAt) - toTime(a.updatedAt)
+    }
+    if (by === 'created') return toTime(b.createdAt) - toTime(a.createdAt)
     return toTime(b.updatedAt) - toTime(a.updatedAt)
   })
 }

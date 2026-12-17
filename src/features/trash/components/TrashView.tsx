@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { EditorContent, useEditor } from '@tiptap/react'
 import { ArrowLeft, RotateCcw, Trash2 } from 'lucide-react'
 
+import { confirmAction } from '@/components/ui/confirm-dialog'
 import { editorExtensions } from '@/features/notes/editor-extensions'
 import { useTrash } from '@/features/notes/hooks/useNotes'
 import type { Note } from '@/features/notes/types'
@@ -18,20 +19,30 @@ export default function TrashView() {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const selected = trash.find((n) => n.id === selectedId) ?? null
 
-  function handleEmpty() {
+  async function handleEmpty() {
     if (trash.length === 0) return
     const n = trash.length
-    if (confirm(`Excluir para sempre ${n} ${n === 1 ? 'nota' : 'notas'} da lixeira? Não dá para desfazer.`)) {
-      setSelectedId(null)
-      emptyTrash()
-    }
+    const ok = await confirmAction({
+      title: 'Esvaziar a lixeira?',
+      description: `${n === 1 ? 'A nota' : `As ${n} notas`} da lixeira ${n === 1 ? 'será excluída' : 'serão excluídas'} para sempre, com as imagens. Não dá para desfazer.`,
+      confirmLabel: n === 1 ? 'Excluir 1 nota' : `Excluir ${n} notas`,
+      destructive: true,
+    })
+    if (!ok) return
+    setSelectedId(null)
+    emptyTrash()
   }
 
-  function handleDeleteForever(note: Note) {
-    if (confirm(`Excluir "${note.title || 'Sem título'}" para sempre? Não dá para desfazer.`)) {
-      setSelectedId(null)
-      deleteForever(note.id)
-    }
+  async function handleDeleteForever(note: Note) {
+    const ok = await confirmAction({
+      title: 'Excluir para sempre?',
+      description: `"${note.title || 'Sem título'}" e as imagens dela serão apagadas de vez. Não dá para desfazer.`,
+      confirmLabel: 'Excluir para sempre',
+      destructive: true,
+    })
+    if (!ok) return
+    setSelectedId(null)
+    deleteForever(note.id)
   }
 
   return (

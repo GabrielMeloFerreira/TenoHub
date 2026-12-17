@@ -22,18 +22,62 @@ export function readStoredTaskView(): TaskView | null {
  */
 const NOTE_LIST_KEY = 'tenohub-note-list-collapsed'
 const NOTE_WIDTH_KEY = 'tenohub-note-width'
+const LIST_LAYOUT_KEY = 'tenohub-note-list-layout'
+const NOTE_SORT_KEY = 'tenohub-note-sort'
+const SIDEBAR_WIDTH_KEY = 'tenohub-sidebar-width'
+const LIST_WIDTH_KEY = 'tenohub-note-list-width'
+const TASKS_COMPACT_KEY = 'tenohub-tasks-compact'
 
 /** Largura do texto da nota: coluna centralizada (padrão) ou a tela toda. */
 export type NoteWidth = 'centered' | 'full'
+/** Lista de notas em uma coluna ou em grade de duas. */
+export type NoteListLayout = 'list' | 'grid'
+/** Ordem da lista (as fixadas vêm sempre primeiro). */
+export type NoteSort = 'updated' | 'created' | 'title'
 
-export function readStoredNoteLayout(): { noteListCollapsed: boolean; noteWidth: NoteWidth } {
+/** Larguras dos painéis arrastáveis (px): padrão, mínimo e máximo. */
+export const PANEL_WIDTHS = {
+  sidebar: { initial: 256, min: 200, max: 400 },
+  noteList: { initial: 320, min: 260, max: 640 },
+} as const
+
+function storedWidth(key: string, limits: { initial: number; min: number; max: number }) {
+  const value = Number(localStorage.getItem(key))
+  return value >= limits.min && value <= limits.max ? Math.round(value) : limits.initial
+}
+
+type StoredLayout = {
+  noteListCollapsed: boolean
+  noteWidth: NoteWidth
+  noteListLayout: NoteListLayout
+  noteSort: NoteSort
+  sidebarWidth: number
+  noteListWidth: number
+  tasksCompact: boolean
+}
+
+export function readStoredNoteLayout(): StoredLayout {
   try {
+    const sort = localStorage.getItem(NOTE_SORT_KEY)
     return {
       noteListCollapsed: localStorage.getItem(NOTE_LIST_KEY) === '1',
       noteWidth: localStorage.getItem(NOTE_WIDTH_KEY) === 'full' ? 'full' : 'centered',
+      noteListLayout: localStorage.getItem(LIST_LAYOUT_KEY) === 'grid' ? 'grid' : 'list',
+      noteSort: sort === 'created' || sort === 'title' ? sort : 'updated',
+      sidebarWidth: storedWidth(SIDEBAR_WIDTH_KEY, PANEL_WIDTHS.sidebar),
+      noteListWidth: storedWidth(LIST_WIDTH_KEY, PANEL_WIDTHS.noteList),
+      tasksCompact: localStorage.getItem(TASKS_COMPACT_KEY) === '1',
     }
   } catch {
-    return { noteListCollapsed: false, noteWidth: 'centered' }
+    return {
+      noteListCollapsed: false,
+      noteWidth: 'centered',
+      noteListLayout: 'list',
+      noteSort: 'updated',
+      sidebarWidth: PANEL_WIDTHS.sidebar.initial,
+      noteListWidth: PANEL_WIDTHS.noteList.initial,
+      tasksCompact: false,
+    }
   }
 }
 
@@ -44,6 +88,18 @@ function store(key: string, value: string) {
     // sem storage: vale só nesta sessão
   }
 }
+
+/** Seção aberta nas Configurações. */
+export type SettingsSection =
+  | 'perfil'
+  | 'aparencia'
+  | 'notificacoes'
+  | 'aplicativo'
+  | 'plano'
+  | 'dados'
+  | 'conta'
+  | 'atalhos'
+  | 'feedback'
 
 /** Qual recorte de notas a lista mostra na tela de notas. */
 export type ListFilter =
@@ -69,7 +125,19 @@ type UiState = {
   /** Lista de notas recolhida (desktop), para o editor ocupar a tela. */
   noteListCollapsed: boolean
   noteWidth: NoteWidth
+  noteListLayout: NoteListLayout
+  noteSort: NoteSort
+  /** Larguras dos painéis arrastados (desktop). */
+  sidebarWidth: number
+  noteListWidth: number
+  settingsSection: SettingsSection
+  /** Tela de tarefas compacta: sem resumo nem título grande, mais espaço para a lista. */
+  tasksCompact: boolean
+  setTasksCompact: (compact: boolean) => void
   setView: (view: View) => void
+  /** Abre as Configurações numa seção (ex.: "Enviar feedback" da paleta). */
+  openSettings: (section: SettingsSection) => void
+  setSettingsSection: (section: SettingsSection) => void
   setTaskView: (taskView: TaskView) => void
   setListFilter: (filter: ListFilter) => void
   selectNote: (id: string | null) => void
@@ -80,6 +148,11 @@ type UiState = {
   setPaletteOpen: (open: boolean) => void
   setNoteListCollapsed: (collapsed: boolean) => void
   setNoteWidth: (width: NoteWidth) => void
+  setNoteListLayout: (layout: NoteListLayout) => void
+  setNoteSort: (sort: NoteSort) => void
+  /** `persist: false` durante o arraste (grava só no fim). */
+  setSidebarWidth: (width: number, persist?: boolean) => void
+  setNoteListWidth: (width: number, persist?: boolean) => void
   reset: () => void
 }
 
@@ -95,11 +168,23 @@ const initial = {
   paletteOpen: false,
   noteListCollapsed: false,
   noteWidth: 'centered' as NoteWidth,
+  noteListLayout: 'list' as NoteListLayout,
+  noteSort: 'updated' as NoteSort,
+  sidebarWidth: PANEL_WIDTHS.sidebar.initial as number,
+  noteListWidth: PANEL_WIDTHS.noteList.initial as number,
+  settingsSection: 'perfil' as SettingsSection,
+  tasksCompact: false,
 }
 
 export const useUiStore = create<UiState>((set) => ({
   ...initial,
   setView: (view) => set({ view }),
+  openSettings: (settingsSection) => set({ view: 'settings', settingsSection }),
+  setSettingsSection: (settingsSection) => set({ settingsSection }),
+  setTasksCompact: (tasksCompact) => {
+    store(TASKS_COMPACT_KEY, tasksCompact ? '1' : '0')
+    set({ tasksCompact })
+  },
   setTaskView: (taskView) => {
     try {
       localStorage.setItem(TASK_VIEW_KEY, taskView)
@@ -126,6 +211,22 @@ export const useUiStore = create<UiState>((set) => ({
   setNoteWidth: (noteWidth) => {
     store(NOTE_WIDTH_KEY, noteWidth)
     set({ noteWidth })
+  },
+  setNoteListLayout: (noteListLayout) => {
+    store(LIST_LAYOUT_KEY, noteListLayout)
+    set({ noteListLayout })
+  },
+  setNoteSort: (noteSort) => {
+    store(NOTE_SORT_KEY, noteSort)
+    set({ noteSort })
+  },
+  setSidebarWidth: (sidebarWidth, persist = true) => {
+    if (persist) store(SIDEBAR_WIDTH_KEY, String(Math.round(sidebarWidth)))
+    set({ sidebarWidth })
+  },
+  setNoteListWidth: (noteListWidth, persist = true) => {
+    if (persist) store(LIST_WIDTH_KEY, String(Math.round(noteListWidth)))
+    set({ noteListWidth })
   },
   reset: () => set(initial),
 }))

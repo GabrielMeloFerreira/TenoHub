@@ -18,6 +18,8 @@ interface SearchPanelProps {
   onSelectNote: (id: string) => void
   onClose: () => void
   className?: string
+  /** Largura no desktop (painel arrastável, a mesma da lista de notas). */
+  width?: number
 }
 
 export default function SearchPanel({
@@ -29,6 +31,7 @@ export default function SearchPanel({
   onSelectNote,
   onClose,
   className,
+  width,
 }: SearchPanelProps) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [activeIndex, setActiveIndex] = useState(0)
@@ -67,9 +70,10 @@ export default function SearchPanel({
   return (
     <div
       className={cn(
-        'flex h-full w-full shrink-0 animate-enter-left flex-col border-r border-border md:w-80',
+        'flex h-full w-full shrink-0 animate-enter-left flex-col border-r border-border md:w-(--list-w)',
         className
       )}
+      style={{ '--list-w': `${width ?? 320}px` } as React.CSSProperties}
     >
       <header className="shrink-0 p-4">
         <h2 className="mb-3 text-lg font-semibold text-foreground">Buscar</h2>

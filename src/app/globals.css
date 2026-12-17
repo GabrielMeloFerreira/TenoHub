@@ -298,6 +298,7 @@ html[data-gradient] body {
   --animate-enter-right: enter-right 300ms var(--ease-out-soft) backwards;
   --animate-enter-left: enter-left 260ms var(--ease-out-soft) backwards;
   --animate-slide-x: slide-x 280ms var(--ease-out-soft) backwards;
+  --animate-view-in: view-in 320ms var(--ease-out-soft) backwards;
 }
 
 /* Keyframes fora do @theme: sempre emitidas (o .stagger usa `rise` direto). */
@@ -351,6 +352,13 @@ html[data-gradient] body {
     transform: translateX(var(--slide-from, 0));
   }
 }
+/* Troca de tela: sobe um pouco e aparece (cada tela do app ao navegar). */
+@keyframes view-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.995);
+  }
+}
 /* Traço do ✓ sendo desenhado (stroke-dasharray no path do ícone). */
 @keyframes draw-check {
   from {
@@ -391,6 +399,13 @@ html[data-gradient] body {
   .strike[data-done='true'] {
     background-size: 100% 1px;
   }
+}
+
+/* Arrastando a largura de um painel (ResizeHandle): cursor fixo e sem selecionar texto. */
+body[data-resizing],
+body[data-resizing] * {
+  cursor: col-resize !important;
+  user-select: none !important;
 }
 
 /* Troca de tema (View Transitions): um fade curto em vez da troca seca de cores. */
