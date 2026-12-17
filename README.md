@@ -32,19 +32,21 @@
 - 🗂️ **Lista de notas** com filtro rápido por título (`/` para focar, `Enter` abre a primeira), filtros combináveis (favoritas, fixadas, com lembrete, compartilhadas, com imagens, com checklist e período), ordenação (editadas, criadas ou A–Z) e visualização em **lista ou 2 colunas**.
 - ↔️ **Painéis redimensionáveis** — arraste a borda da barra lateral ou da lista para mudar a largura; arrastando até o fim, o painel fecha (a barra lateral volta pelo botão na borda da tela; a lista, pelo botão no topo da nota ou `Ctrl/⌘ \`). Duplo clique volta ao tamanho padrão; pelo teclado, setas (`Shift` para pular mais), `Home` e `End`. As larguras ficam salvas no aparelho.
 - 🗑️ **Lixeira** — restaurar, excluir de vez, esvaziar; "Desfazer" logo após excluir. Toda exclusão definitiva (e excluir pasta, tag, coluna ou tarefa) pede confirmação numa janela do app.
-- ✅ **Tarefas** no estilo Planner/ClickUp: **Lista** agrupada por coluna (ou por prazo) com prazo, prioridade, checklist e foco; **Quadro** kanban com **colunas personalizadas** (criar, renomear, cor, tipo, reordenar, excluir) e arrastar e soltar; **Cronograma** (Gantt: arraste as barras para mudar as datas). Checklist com progresso, prioridade, início/prazo, descrição e nota vinculada; adição rápida em linguagem natural (`Pagar boleto sexta !alta`); painel com tarefas de hoje (com barra de progresso), concluídas na semana (com gráfico dos últimos 7 dias), sequência de dias e tempo focado; **modo compacto** que esconde o cabeçalho e deixa mais espaço para a lista e o quadro.
+- ✅ **Tarefas** no estilo Planner/ClickUp: **Lista** agrupada por coluna (ou por prazo) com prazo, prioridade, checklist e foco; **Quadro** kanban com **colunas personalizadas** (criar, renomear, cor, tipo, reordenar, excluir) e arrastar e soltar; **Cronograma** (Gantt: arraste as barras para mudar as datas). Checklist com progresso, prioridade, início/prazo e descrição; adição rápida em linguagem natural (`Pagar boleto sexta !alta`); painel com tarefas de hoje (com barra de progresso), concluídas na semana (com gráfico dos últimos 7 dias), sequência de dias e tempo focado; **modo compacto** que esconde o cabeçalho e deixa mais espaço para a lista e o quadro.
 - ⚡ **Automações** simples ("quando a tarefa entrar em X, então…", "quando o checklist for concluído…"). Grátis: até 3 ativas; Pro: ilimitadas.
 - ⏱️ **Modo foco (Pomodoro)** por tarefa, com painel na barra lateral (como o de voz do Discord), tempo na aba e notificação no fim.
 - ⌨️ **Paleta de comandos** (`Ctrl/⌘ K`): buscar notas e tarefas, navegar, criar e trocar o tema pelo teclado.
-- 📅 **Calendário** em tela própria, com os prazos das tarefas.
+- 🔗 **Tarefas da nota** — no topo de cada nota, o botão de tarefas lista as tarefas criadas a partir dela (concluir, abrir) e cria novas já ligadas; a tarefa mostra de qual nota veio.
+- 📅 **Calendário** em tela própria, com os prazos das tarefas e os lembretes das notas: **Mês** ou **Semana**; **arraste** uma tarefa para outro dia para remarcar (com "Desfazer"), inclusive da lista **Sem data**; sem dia selecionado, o painel ao lado mostra os **Próximos** (atrasadas, hoje e as duas semanas seguintes); nova tarefa já com prazo, prioridade, coluna e lembrete à vista; atalhos `←` `→`, `T` (hoje), `M`/`S` (mês/semana), `N` (nova tarefa) e `Esc`.
+- 🖱️ **Botão direito do próprio app** em notas (abrir, fixar, favoritar, mover para pasta, copiar link, lixeira), tarefas (concluir, prioridade, prazo, coluna, focar, excluir), pastas e tags. No celular, toque longo. No editor continua o menu do navegador (copiar e colar).
 - 🎉 Confete ao concluir uma tarefa (dá para desligar).
-- ✨ **Animações discretas**: trocar de tela, de seção nas configurações e de visualização nas tarefas tem transição; listas entram em cascata, o check da tarefa dá um "pop" e risca o título, a nota desliza no celular e a troca de tema faz um fade. Tudo desliga com "reduzir movimento" do sistema.
+- ✨ **Animações** (com [Motion](https://motion.dev)): trocar de tela, de seção nas configurações e de visualização nas tarefas tem transição; listas entram em cascata; o check da tarefa enche o círculo, desenha o ✓ e solta faíscas; interruptores e caixas de marcar animados; a seleção de tema, cor e fonte desliza até a opção escolhida; a bolinha da pasta ou coluna "pula" ao trocar de cor; a nota desliza no celular e a troca de tema faz um fade. Tudo desliga com "reduzir movimento" do sistema.
 - 🎨 **Aparência** no estilo do Discord: temas Papel, Escuro, Grafite, Onyx e Sistema, 5 cores de destaque, tamanho do texto e fonte das notas — salvos na conta e aplicados sem piscar. No **Pro**: 6 temas de cor com gradiente e cor de destaque personalizada (quem é grátis experimenta em prévia).
 - 📱 **App instalável (PWA)**: ícone na tela inicial, tela cheia, atalhos no ícone e abre sem internet. 🎯 Modo foco no editor.
 - 🔗 **Compartilhar por link** — link público só de leitura, que você desliga quando quiser.
 - 🔔 **Lembretes** em notas e tarefas, com notificação do sistema (e com o app fechado, via Web Push).
 - 📤 **Exportar** — nota em Markdown ou PDF (imprimir), e tudo num .zip: notas com as imagens e as tarefas em `tarefas.csv` (abre no Excel/Planilhas).
-- ⚙️ **Configurações** com navegação lateral (abas no celular): perfil, aparência, notificações, aplicativo, plano, dados, conta e atalhos.
+- ⚙️ **Configurações** com navegação lateral (abas no celular): perfil (com **foto**, recortada no próprio app), aparência, notificações, aplicativo, plano, dados, conta e atalhos.
 - 💬 **Enviar feedback** de dentro do app (problema, ideia, elogio) — também pela paleta de comandos.
 - 🧨 **Excluir a conta** — apaga notas, tarefas, imagens e o login, e cancela a assinatura Pro; pede para digitar `EXCLUIR`.
 - 🔐 **Login** com e-mail/senha ou Google, confirmação de e-mail e "esqueci minha senha" (Supabase Auth).
@@ -70,6 +72,7 @@
 | TanStack Query (+ persistência em IndexedDB) | Cache, escrita otimista e fila offline |
 | TipTap 3 | Editor de texto rico |
 | Tailwind CSS 4 + shadcn/ui (Base UI) | Estilização e componentes |
+| Motion | Animações (mola, layout, gestos) |
 | Zustand | Estado de interface |
 | Zod | Validação de entrada |
 | Vitest | Testes unitários e de integração |
@@ -153,6 +156,10 @@ Notas (sino no topo) e tarefas (painel da tarefa) aceitam um lembrete: atalhos (
   3. Cada pessoa liga em **Configurações › Notificações › Avisar mesmo com o app fechado** (no iPhone/iPad, só com o app instalado na Tela de Início, iOS 16.4+).
 
 Quem avisa primeiro "pega" o lembrete no banco (`reminded_at`): o mesmo lembrete não chega duas vezes. Sair da conta desliga o push daquele aparelho.
+
+### Foto de perfil
+
+Em **Configurações › Perfil**, a pessoa escolhe uma foto e ajusta o recorte (arrastar e zoom). O navegador recorta e reduz para 256×256 (JPEG, uns 20 KB) e envia para a mesma pasta privada das imagens das notas (`note-images/<id do usuário>/<id>`); o id fica em `user_metadata.custom_avatar` e a foto aparece por `/api/images/<id>`. Trocar apaga a anterior; remover volta para a foto do Google (se o login foi com Google) ou para as iniciais. Não precisa de migration nem de configuração nova, e excluir a conta apaga a foto junto.
 
 ### Feedback e exclusão de conta
 
