@@ -5,6 +5,7 @@ import { mutate } from '@/lib/mutate'
 import { requestNotificationPermission, showSystemNotification } from '@/lib/notifications'
 import { mutationKeys } from '@/lib/query-keys'
 import { toast } from '@/lib/toast'
+import { openBreak } from './break'
 
 /*
  * Modo foco (Pomodoro). Uma sessão por vez, salva no localStorage: recarregar a página
@@ -120,6 +121,10 @@ export function completeFocus(qc: QueryClient) {
   set(null)
   const title = `Foco concluído: ${s.durationMin} min`
   const body = s.taskId ? `Em "${s.taskTitle}". Hora de uma pausa.` : 'Hora de uma pausa.'
-  toast(title, { description: body, timeout: 10_000 })
+  toast(title, {
+    description: body,
+    timeout: 15_000,
+    action: { label: 'Fazer uma pausa', onClick: () => openBreak(5) },
+  })
   if (document.hidden) showSystemNotification(title, { body, tag: 'tenohub-focus' })
 }
