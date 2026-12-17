@@ -37,6 +37,9 @@ type TaskLike = Remindable & {
   title: string
   status: string
   dueAt: Date | string | null
+  kind?: string | null
+  startAt?: Date | string | null
+  allDay?: boolean | null
   deletedAt?: Date | string | null
 }
 
@@ -49,8 +52,28 @@ export function noteReminderText(note: { title: string; preview?: string }) {
   }
 }
 
-/** Texto da notificação de uma tarefa. */
-export function taskReminderText(task: { title: string; dueAt: Date | string | null }, now = new Date()) {
+/** Texto da notificação de uma tarefa ou de um evento. */
+export function taskReminderText(
+  task: {
+    title: string
+    dueAt: Date | string | null
+    kind?: string | null
+    startAt?: Date | string | null
+    allDay?: boolean | null
+  },
+  now = new Date()
+) {
+  if (task.kind === 'event') {
+    const start = task.startAt ? new Date(task.startAt) : null
+    return {
+      title: `Evento: ${task.title}`,
+      body: start
+        ? task.allDay
+          ? `${formatReminderTime(start, now, { withTime: false })} (dia inteiro)`
+          : `Começa ${formatReminderTime(start, now)}`
+        : 'Evento no Tenohub.',
+    }
+  }
   return {
     title: `Lembrete: ${task.title}`,
     body: task.dueAt ? `Prazo: ${formatReminderTime(new Date(task.dueAt), now, { withTime: false })}` : 'Tarefa no Tenohub.',

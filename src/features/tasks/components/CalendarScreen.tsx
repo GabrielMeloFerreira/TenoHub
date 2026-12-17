@@ -4,25 +4,26 @@ import { useCallback } from 'react'
 
 import type { Note } from '@/features/notes/types'
 import { useUiStore } from '@/stores/ui-store'
-import type { NewTaskInput } from '../hooks/useTasks'
 import type { UpdateTaskVars } from '../query'
-import type { Task, TaskColumn } from '../types'
+import type { Task } from '../types'
 import CalendarView from './CalendarView'
+import type { CreateKind } from './CreateItemDialog'
 
 interface CalendarScreenProps {
   tasks: Task[]
-  columns: TaskColumn[]
+  events: Task[]
   notes: Note[]
-  onCreate: (input: NewTaskInput) => void
   onUpdate: (vars: UpdateTaskVars, origin?: { x: number; y: number }) => void
+  /** Abre a tela de criação (que é do app, AppShell) no dia escolhido. */
+  onRequestCreate: (kind: CreateKind, date: Date | null) => void
   onOpenNote: (noteId: string) => void
 }
 
 /**
- * Tela própria do calendário (separada da tela de tarefas). O painel da tarefa é o do
- * app (AppShell): abrir uma tarefa aqui só marca qual está aberta.
+ * Tela própria do calendário (separada da tela de tarefas). O painel da tarefa/evento e a
+ * tela de criação são do app (AppShell): daqui só se pede para abrir.
  */
-export default function CalendarScreen({ tasks, columns, notes, onCreate, onUpdate, onOpenNote }: CalendarScreenProps) {
+export default function CalendarScreen({ tasks, events, notes, onUpdate, onRequestCreate, onOpenNote }: CalendarScreenProps) {
   const setOpenTaskId = useUiStore((s) => s.setOpenTaskId)
 
   const toggleDone = useCallback(
@@ -35,10 +36,10 @@ export default function CalendarScreen({ tasks, columns, notes, onCreate, onUpda
     <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
       <CalendarView
         tasks={tasks}
-        columns={columns}
+        events={events}
         notes={notes}
-        onCreate={onCreate}
         onUpdate={onUpdate}
+        onRequestCreate={onRequestCreate}
         onOpen={setOpenTaskId}
         onToggleDone={toggleDone}
         onOpenNote={onOpenNote}

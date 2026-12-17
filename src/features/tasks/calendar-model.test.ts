@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { agendaGroups, dayLabel, rescheduleTo, unscheduledTasks, weekDays } from './calendar-model'
+import { agendaGroups, compareEvents, dayLabel, eventDayKeys, rescheduleEventTo, rescheduleTo, unscheduledTasks, weekDays } from './calendar-model'
 import { toDateInputValue } from './dates'
 import type { Task } from './types'
 
@@ -30,6 +30,9 @@ function task(over: Partial<Task>): Task {
     updatedAt: new Date(2026, 11, 1),
     deletedAt: null,
     changedAt: new Date(2026, 11, 1),
+    kind: 'task',
+    allDay: false,
+    location: '',
     ...over,
   } as Task
 }
@@ -107,5 +110,50 @@ describe('dayLabel', () => {
   it('dia da semana sem "-feira" e data curta', () => {
     expect(dayLabel(new Date(2026, 11, 23, 12))).toBe('quarta, 23 dez')
     expect(dayLabel(new Date(2026, 11, 26, 12))).toBe('sábado, 26 dez')
+  })
+})
+
+describe('eventos', () => {
+  const ev = (over: Partial<Task>) => task({ kind: 'event', ...over })
+
+  it('ocupam do dia do início ao do fim', () => {
+    const e = ev({ startAt: new Date(2026, 11, 30, 12), dueAt: new Date(2027, 0, 2, 12), allDay: true })
+    expect(eventDayKeys(e)).toEqual(['2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02'])
+    expect(eventDayKeys(ev({ startAt: new Date(2026, 11, 10, 14), dueAt: new Date(2026, 11, 10, 15) }))).toEqual(['2026-12-10'])
+  })
+
+  it('remarcar mantém a hora e a duração', () => {
+    const e = ev({ startAt: new Date(2026, 11, 10, 14, 30), dueAt: new Date(2026, 11, 10, 16) })
+    const patch = rescheduleEventTo(e, new Date(2026, 11, 12, 12))!
+    expect([patch.startAt.getDate(), patch.startAt.getHours(), patch.startAt.getMinutes()]).toEqual([12, 14, 30])
+    expect([patch.dueAt.getDate(), patch.dueAt.getHours()]).toEqual([12, 16])
+    expect(rescheduleEventTo(e, new Date(2026, 11, 10, 8))).toBeNull()
+  })
+
+  it('dia inteiro primeiro, depois pela hora', () => {
+    const list = [
+      ev({ title: '15h', startAt: new Date(2026, 11, 10, 15) }),
+      ev({ title: 'dia todo', startAt: new Date(2026, 11, 10, 12), allDay: true }),
+      ev({ title: '9h', startAt: new Date(2026, 11, 10, 9) }),
+    ].sort(compareEvents)
+    expect(list.map((e) => e.title)).toEqual(['dia todo', '9h', '15h'])
+  })
+
+  it('na agenda: nunca atrasados; o passado some, o que ainda acontece aparece', () => {
+    const groups = agendaGroups(
+      [task({ title: 'atrasada', dueAt: new Date(2026, 11, 8, 12) })],
+      now,
+      14,
+      [
+        ev({ title: 'ontem', startAt: new Date(2026, 11, 9, 10), dueAt: new Date(2026, 11, 9, 11) }),
+        ev({ title: 'viagem', startAt: new Date(2026, 11, 8, 12), dueAt: new Date(2026, 11, 12, 12), allDay: true }),
+        ev({ title: 'sábado', startAt: new Date(2026, 11, 12, 20), dueAt: new Date(2026, 11, 12, 22) }),
+      ]
+    )
+    expect(groups.map((g) => [g.label, g.tasks.map((t) => t.title), g.events.map((e) => e.title)])).toEqual([
+      ['Atrasadas', ['atrasada'], []],
+      ['Hoje', [], ['viagem']],
+      ['sábado, 12 dez', [], ['sábado']],
+    ])
   })
 })

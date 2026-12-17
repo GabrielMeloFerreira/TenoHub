@@ -57,6 +57,37 @@ export default function TaskContextMenu({ task, children }: { task: Task; childr
   const actions = useContext(TaskActionsContext)
   if (!actions) return children
 
+  if (task.kind === 'event') {
+    // Evento: não tem prioridade, coluna nem conclusão.
+    return (
+      <ContextMenu>
+        <ContextMenuTrigger>{children}</ContextMenuTrigger>
+        <ContextMenuContent>
+          <MenuItem onClick={() => actions.open(task.id)}>
+            <ExternalLink />
+            Abrir
+          </MenuItem>
+          <MenuSeparator />
+          <MenuItem
+            destructive
+            onClick={async () => {
+              const ok = await confirmAction({
+                title: 'Excluir o evento?',
+                description: `"${task.title}" sai do calendário.`,
+                confirmLabel: 'Excluir evento',
+                destructive: true,
+              })
+              if (ok) actions.remove(task.id)
+            }}
+          >
+            <Trash2 />
+            Excluir evento
+          </MenuItem>
+        </ContextMenuContent>
+      </ContextMenu>
+    )
+  }
+
   const done = task.status === 'done'
   const columns = [...actions.columns].sort((a, b) => a.position - b.position)
   const set = (patch: Omit<UpdateTaskVars, 'id'>, origin?: { x: number; y: number }) =>

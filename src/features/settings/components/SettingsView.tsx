@@ -9,6 +9,8 @@ import {
   Keyboard,
   LogOut,
   MessageSquareHeart,
+  PanelLeftClose,
+  PanelLeftOpen,
   Palette,
   Shield,
   Smartphone,
@@ -61,12 +63,25 @@ const SECTIONS: SectionDef[] = [
   { id: 'feedback', label: 'Enviar feedback', description: 'Problemas, ideias e elogios: tudo é lido.', icon: MessageSquareHeart },
 ]
 
+const NAV_KEY = 'tenohub-settings-nav'
+
 export default function SettingsView({ user, plan, onOpenPro, onExportAll }: SettingsViewProps) {
   // A prévia de um tema Pro vale só enquanto as configurações estão abertas.
   useEffect(() => endPreview, [])
   const section = useUiStore((s) => s.settingsSection)
   const setSection = useUiStore((s) => s.setSettingsSection)
   const [direction, setDirection] = useState(0)
+  // Menu lateral recolhido: só os ícones (a escolha fica salva no aparelho).
+  const [navCollapsed, setNavCollapsed] = useState(false)
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- preferência salva no aparelho
+    setNavCollapsed(window.localStorage.getItem(NAV_KEY) === 'collapsed')
+  }, [])
+  const toggleNav = () =>
+    setNavCollapsed((collapsed) => {
+      window.localStorage.setItem(NAV_KEY, collapsed ? 'open' : 'collapsed')
+      return !collapsed
+    })
   const { signOut, pending: signingOut } = useSignOut()
   const current = SECTIONS.find((s) => s.id === section) ?? SECTIONS[0]
 
@@ -82,9 +97,24 @@ export default function SettingsView({ user, plan, onOpenPro, onExportAll }: Set
       {/* Navegação lateral (desktop). */}
       <nav
         aria-label="Seções das configurações"
-        className="hidden w-60 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-border p-3 md:flex"
+        className={cn(
+          'hidden shrink-0 flex-col gap-0.5 overflow-x-hidden overflow-y-auto border-r border-border p-3 transition-[width] duration-200 ease-out-soft md:flex',
+          navCollapsed ? 'w-[3.75rem]' : 'w-60'
+        )}
       >
-        <h2 className="px-2 pt-2 pb-3 text-lg font-semibold text-foreground">Configurações</h2>
+        <div className={cn('flex items-center pt-1 pb-2', navCollapsed ? 'justify-center' : 'justify-between pl-2')}>
+          {!navCollapsed && <h2 className="truncate text-lg font-semibold text-foreground">Configurações</h2>}
+          <button
+            type="button"
+            onClick={toggleNav}
+            title={navCollapsed ? 'Mostrar os nomes das seções' : 'Recolher o menu'}
+            aria-label={navCollapsed ? 'Mostrar os nomes das seções' : 'Recolher o menu'}
+            aria-pressed={navCollapsed}
+            className="shrink-0 rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          >
+            {navCollapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
+          </button>
+        </div>
         <div ref={staggerRef} data-entering="" className="stagger flex flex-col gap-0.5">
           {SECTIONS.map(({ id, label, icon: Icon }) => (
             <button
@@ -92,8 +122,10 @@ export default function SettingsView({ user, plan, onOpenPro, onExportAll }: Set
               type="button"
               onClick={() => go(id)}
               aria-current={section === id ? 'page' : undefined}
+              aria-label={navCollapsed ? label : undefined}
+              title={navCollapsed ? label : undefined}
               className={cn(
-                'relative flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm transition-[background-color,color] duration-200',
+                'relative flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm whitespace-nowrap transition-[background-color,color] duration-200',
                 section === id
                   ? 'bg-muted font-medium text-foreground'
                   : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
@@ -109,7 +141,7 @@ export default function SettingsView({ user, plan, onOpenPro, onExportAll }: Set
                 )}
               />
               <Icon size={16} className={cn('shrink-0', section === id && 'text-primary')} />
-              {label}
+              {!navCollapsed && label}
             </button>
           ))}
         </div>
@@ -118,10 +150,12 @@ export default function SettingsView({ user, plan, onOpenPro, onExportAll }: Set
             type="button"
             onClick={() => void signOut()}
             disabled={signingOut}
-            className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm text-destructive transition-colors hover:bg-destructive/10 disabled:opacity-50"
+            title={navCollapsed ? 'Sair da conta' : undefined}
+            aria-label={navCollapsed ? 'Sair da conta' : undefined}
+            className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm whitespace-nowrap text-destructive transition-colors hover:bg-destructive/10 disabled:opacity-50"
           >
-            <LogOut size={16} />
-            {signingOut ? 'Saindo…' : 'Sair da conta'}
+            <LogOut size={16} className="shrink-0" />
+            {!navCollapsed && (signingOut ? 'Saindo…' : 'Sair da conta')}
           </button>
         </div>
       </nav>

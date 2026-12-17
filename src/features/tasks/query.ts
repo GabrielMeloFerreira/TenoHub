@@ -24,6 +24,8 @@ export type TaskPatch = {
   noteId?: string | null
   checklist?: ChecklistItem[]
   remindAt?: Date | null
+  allDay?: boolean
+  location?: string
 }
 export type UpdateTaskVars = { id: string } & TaskPatch
 export type TaskIdVars = { id: string }
@@ -97,6 +99,13 @@ export function applyTaskPatch(task: Task, patch: TaskPatch): Task {
  */
 export function normalizeTaskPatch(task: Task | null, patch: TaskPatch, columns: TaskColumn[]): TaskPatch {
   const next = { ...patch }
+  // Evento não tem coluna nem status (não vai para o quadro).
+  if (task?.kind === 'event') {
+    delete next.columnId
+    delete next.status
+    delete next.priority
+    return next
+  }
   if (next.columnId) {
     const column = columns.find((c) => c.id === next.columnId)
     if (column) next.status = column.category
@@ -124,6 +133,9 @@ export function registerTaskMutations(qc: QueryClient) {
           noteId: task.noteId,
           checklist: task.checklist,
           remindAt: task.remindAt,
+          kind: task.kind ?? 'task',
+          allDay: task.allDay ?? false,
+          location: task.location ?? '',
         })
       ),
     onMutate: async (task: CreateTaskVars) => {

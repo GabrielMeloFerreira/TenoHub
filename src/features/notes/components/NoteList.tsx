@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowDownUp, Check, LayoutGrid, List, ListFilter, Plus, Search, X } from 'lucide-react'
+import { ArrowDownUp, Check, LayoutGrid, List, ListFilter, PanelLeftClose, Plus, Search, X } from 'lucide-react'
 
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from '@/components/ui/menu'
 import { normalize } from '@/features/search/search'
@@ -32,6 +32,8 @@ interface NoteListProps {
   className?: string
   /** Largura no desktop (painel arrastável). */
   width?: number
+  /** Esconde a lista (com uma nota aberta). Sem isto, o botão não aparece. */
+  onCollapse?: () => void
 }
 
 const SORTS: { value: NoteSort; label: string }[] = [
@@ -55,6 +57,7 @@ export default function NoteList({
   onCreateNote,
   className,
   width,
+  onCollapse,
 }: NoteListProps) {
   const layout = useUiStore((s) => s.noteListLayout)
   const setLayout = useUiStore((s) => s.setNoteListLayout)
@@ -115,14 +118,27 @@ export default function NoteList({
             <p className="text-xs text-muted-foreground tabular-nums">{count}</p>
           </div>
 
-          <button
-            type="button"
-            onClick={onCreateNote}
-            className="inline-flex shrink-0 items-center gap-1 rounded-md bg-primary px-2.5 py-1.5 text-xs font-medium text-primary-foreground transition-[opacity,scale] hover:opacity-90 active:scale-95"
-          >
-            <Plus size={14} />
-            Nova
-          </button>
+          <div className="flex shrink-0 items-center gap-1">
+            {onCollapse && (
+              <button
+                type="button"
+                onClick={onCollapse}
+                title={'Esconder a lista de notas (Ctrl/⌘ \\)'}
+                aria-label="Esconder a lista de notas"
+                className="hidden rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground md:inline-flex"
+              >
+                <PanelLeftClose size={15} />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onCreateNote}
+              className="inline-flex shrink-0 items-center gap-1 rounded-md bg-primary px-2.5 py-1.5 text-xs font-medium text-primary-foreground transition-[opacity,scale] hover:opacity-90 active:scale-95"
+            >
+              <Plus size={14} />
+              Nova
+            </button>
+          </div>
         </div>
 
         <div className="flex items-center gap-1.5">

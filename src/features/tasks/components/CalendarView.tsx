@@ -3,18 +3,40 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { draggable, dropTargetForElements } from '@atlaskit/pragmatic-drag-and-drop/element/adapter'
 import { AnimatePresence, motion } from 'motion/react'
-import { Bell, CalendarClock, ChevronLeft, ChevronRight, Inbox, X } from 'lucide-react'
+import {
+  Bell,
+  CalendarClock,
+  CalendarPlus,
+  ChevronLeft,
+  ChevronRight,
+  Inbox,
+  ListPlus,
+  MapPin,
+  PanelRightClose,
+  PanelRightOpen,
+  X,
+} from 'lucide-react'
 
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu'
+import { MenuItem, MenuSeparator } from '@/components/ui/menu'
 import type { Note } from '@/features/notes/types'
 import { toast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
-import { agendaGroups, dayLabel, rescheduleTo, unscheduledTasks, weekDays } from '../calendar-model'
-import { MONTHS_LONG, WEEKDAYS_SHORT, addDays, atNoon, formatDue, isSameDay, monthGrid, toDate, toDateInputValue } from '../dates'
-import type { NewTaskInput } from '../hooks/useTasks'
+import {
+  agendaGroups,
+  compareEvents,
+  dayLabel,
+  eventDayKeys,
+  rescheduleEventTo,
+  rescheduleTo,
+  unscheduledTasks,
+  weekDays,
+} from '../calendar-model'
+import { MONTHS_LONG, WEEKDAYS_SHORT, addDays, atNoon, formatDue, fromDateInputValue, isSameDay, monthGrid, toDate, toDateInputValue } from '../dates'
 import { isOverdue } from '../model'
 import type { UpdateTaskVars } from '../query'
-import type { Task, TaskColumn } from '../types'
-import TaskComposer from './TaskComposer'
+import type { Task } from '../types'
+import type { CreateKind } from './CreateItemDialog'
 import TaskContextMenu from './TaskContextMenu'
 import TaskListItem, { type CalendarDragData } from './TaskListItem'
 
@@ -25,9 +47,10 @@ type NoteReminder = { id: string; title: string; at: Date }
 
 interface CalendarViewProps {
   tasks: Task[]
-  columns: TaskColumn[]
+  events: Task[]
   notes: Note[]
-  onCreate: (input: NewTaskInput) => void
+  /** Abre a tela de criação (tarefa ou evento) já no dia escolhido. */
+  onRequestCreate: (kind: CreateKind, date: Date | null) => void
   onUpdate: (vars: UpdateTaskVars, origin?: Origin) => void
   onOpen: (id: string) => void
   onToggleDone: (task: Task, origin?: Origin) => void
@@ -36,19 +59,20 @@ interface CalendarViewProps {
 
 const MAX_PER_CELL = 3
 const MODE_KEY = 'tenohub-calendar-mode'
+const PANEL_KEY = 'tenohub-calendar-panel'
 const isCalendarDrag = (data: Record<string | symbol, unknown>): data is CalendarDragData =>
   data.type === 'calendar-task' && typeof data.taskId === 'string'
 
 /**
- * Calendário das tarefas (pelo prazo) e dos lembretes das notas. Mês ou semana; arraste
- * uma tarefa para outro dia (ou da lista "Sem data") para remarcar. Sem dia selecionado,
- * o painel ao lado mostra os próximos dias.
+ * Calendário das tarefas (pelo prazo), dos eventos (pela data e hora) e dos lembretes das
+ * notas. Mês ou semana; arraste para outro dia para remarcar. Sem dia selecionado, o
+ * painel ao lado mostra os próximos dias.
  */
 export default function CalendarView({
   tasks,
-  columns,
+  events,
   notes,
-  onCreate,
+  onRequestCreate,
   onUpdate,
   onOpen,
   onToggleDone,
@@ -58,14 +82,15 @@ export default function CalendarView({
   const [mode, setModeState] = useState<Mode>('month')
   const [anchor, setAnchor] = useState(today)
   const [selected, setSelected] = useState<Date | null>(null)
+  const [panelOpen, setPanelOpen] = useState(true)
   // Direção da última troca de período: os dias entram deslizando desse lado.
   const [direction, setDirection] = useState(0)
-  const composerRef = useRef<HTMLInputElement | null>(null)
 
   useEffect(() => {
     const stored = window.localStorage.getItem(MODE_KEY)
     // eslint-disable-next-line react-hooks/set-state-in-effect -- preferência salva no aparelho (só existe no navegador)
     if (stored === 'week' || stored === 'month') setModeState(stored)
+    if (window.localStorage.getItem(PANEL_KEY) === 'closed') setPanelOpen(false)
   }, [])
 
   const setMode = useCallback((next: Mode) => {
@@ -73,6 +98,15 @@ export default function CalendarView({
     setDirection(0)
     window.localStorage.setItem(MODE_KEY, next)
   }, [])
+
+  const togglePanel = useCallback(() => {
+    setPanelOpen((open) => {
+      window.localStorage.setItem(PANEL_KEY, open ? 'closed' : 'open')
+      return !open
+    })
+  }, [])
+
+  const create = onRequestCreate
 
   const days = useMemo(
     () => (mode === 'month' ? monthGrid(anchor.getFullYear(), anchor.getMonth()) : weekDays(anchor)),
@@ -98,6 +132,20 @@ export default function CalendarView({
     }
     return map
   }, [tasks])
+
+  // Um evento de vários dias aparece em cada um deles.
+  const eventsByDay = useMemo(() => {
+    const map = new Map<string, Task[]>()
+    for (const event of events) {
+      for (const key of eventDayKeys(event)) {
+        const list = map.get(key) ?? []
+        list.push(event)
+        map.set(key, list)
+      }
+    }
+    for (const list of map.values()) list.sort(compareEvents)
+    return map
+  }, [events])
 
   const remindersByDay = useMemo(() => {
     const map = new Map<string, NoteReminder[]>()
@@ -133,27 +181,27 @@ export default function CalendarView({
   }, [])
 
   const reschedule = useCallback(
-    (taskId: string, day: Date) => {
-      const task = tasks.find((t) => t.id === taskId)
-      if (!task) return
-      const patch = rescheduleTo(task, day)
+    (id: string, day: Date) => {
+      const item = tasks.find((t) => t.id === id) ?? events.find((e) => e.id === id)
+      if (!item) return
+      const patch = item.kind === 'event' ? rescheduleEventTo(item, day) : rescheduleTo(item, day)
       if (!patch) return
-      const before = { dueAt: task.dueAt, startAt: task.startAt }
-      onUpdate({ id: task.id, ...patch })
-      toast(`Prazo: ${formatDue(patch.dueAt)}`, {
-        description: task.title,
-        action: { label: 'Desfazer', onClick: () => onUpdate({ id: task.id, ...before }) },
+      const before = { dueAt: item.dueAt, startAt: item.startAt }
+      onUpdate({ id: item.id, ...patch })
+      toast(`${item.kind === 'event' ? 'Evento' : 'Prazo'}: ${formatDue(patch.dueAt)}`, {
+        description: item.title,
+        action: { label: 'Desfazer', onClick: () => onUpdate({ id: item.id, ...before }) },
       })
     },
-    [tasks, onUpdate]
+    [tasks, events, onUpdate]
   )
 
-  // Atalhos: ← → período, T hoje, M mês, S semana, N nova tarefa, Esc tira a seleção.
+  // Atalhos: ← → período, T hoje, M mês, S semana, N nova tarefa, E novo evento, Esc.
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
       if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return
       const target = e.target as HTMLElement | null
-      if (target?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"], [role="menu"]')) return
+      if (target?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"], [role="menu"], [role="listbox"]')) return
       if (document.querySelector('[role="dialog"][data-open], [role="alertdialog"]')) return
       const key = e.key.toLowerCase()
       if (e.key === 'ArrowLeft') shift(-1)
@@ -161,14 +209,15 @@ export default function CalendarView({
       else if (key === 't') goToday()
       else if (key === 'm') setMode('month')
       else if (key === 's') setMode('week')
-      else if (key === 'n') composerRef.current?.focus()
+      else if (key === 'n') create('task', selected)
+      else if (key === 'e') create('event', selected)
       else if (e.key === 'Escape') setSelected(null)
       else return
       e.preventDefault()
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [shift, goToday, setMode])
+  }, [shift, goToday, setMode, create, selected])
 
   const periodLabel =
     mode === 'month' ? (
@@ -180,20 +229,39 @@ export default function CalendarView({
       weekLabel(days[0], days[6])
     )
 
+  const selectedKey = selected ? toDateInputValue(selected) : null
+
   return (
     // No celular a tela rola inteira (grade + painel); no desktop, lado a lado.
     <div className="flex min-w-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
-      <div className="flex min-w-0 flex-col px-4 pt-6 pb-4 md:px-8 lg:min-h-0 lg:flex-1">
-        <header className="mb-5 flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h2 className="font-serif text-3xl leading-tight font-normal tracking-tight text-foreground">
+      <div className="flex min-w-0 flex-col px-4 pt-5 pb-4 md:px-8 lg:min-h-0 lg:flex-1">
+        <header className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h2 className="font-serif text-2xl leading-tight font-normal tracking-tight text-foreground">
               Seu <em className="text-primary">calendário</em>
             </h2>
-            <p className="mt-1 text-xs text-muted-foreground">
-              {periodLabel} · prazos das tarefas e lembretes das notas
-            </p>
+            <p className="mt-0.5 text-xs text-muted-foreground">{periodLabel}</p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => create('task', selected)}
+              title="Nova tarefa (N)"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+            >
+              <ListPlus size={14} className="text-primary" />
+              Nova tarefa
+            </button>
+            <button
+              type="button"
+              onClick={() => create('event', selected)}
+              title="Novo evento (E)"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-2.5 py-1.5 text-xs font-medium text-primary-foreground transition-[opacity,scale] hover:opacity-90 active:scale-[0.97]"
+            >
+              <CalendarPlus size={14} />
+              Novo evento
+            </button>
+            <span className="mx-1 hidden h-5 w-px bg-border sm:block" />
             <div role="radiogroup" aria-label="Visualização" className="flex rounded-lg bg-muted p-0.5 text-xs">
               {(['month', 'week'] as const).map((m) => (
                 <button
@@ -247,6 +315,16 @@ export default function CalendarView({
                 <ChevronRight size={16} />
               </button>
             </div>
+            <button
+              type="button"
+              onClick={togglePanel}
+              title={panelOpen ? 'Esconder o painel ao lado' : 'Mostrar o painel ao lado'}
+              aria-label={panelOpen ? 'Esconder o painel ao lado' : 'Mostrar o painel ao lado'}
+              aria-pressed={!panelOpen}
+              className="hidden rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground lg:inline-flex"
+            >
+              {panelOpen ? <PanelRightClose size={16} /> : <PanelRightOpen size={16} />}
+            </button>
           </div>
         </header>
 
@@ -260,17 +338,18 @@ export default function CalendarView({
           style={{ '--slide-from': `${direction * 16}px` } as React.CSSProperties}
         >
           <div role="row" className="contents">
-            {(mode === 'month' ? WEEKDAYS_SHORT.map((w) => ({ key: w, label: w, day: null as Date | null })) : days.map((d) => ({ key: toDateInputValue(d), label: WEEKDAYS_SHORT[d.getDay()], day: d }))).map(
-              (h) => (
-                <div
-                  key={h.key}
-                  role="columnheader"
-                  className="border-b border-border bg-muted/40 py-1.5 text-center text-xs font-medium text-muted-foreground capitalize"
-                >
-                  {h.label}
-                </div>
-              )
-            )}
+            {(mode === 'month'
+              ? WEEKDAYS_SHORT.map((w) => ({ key: w, label: w }))
+              : days.map((d) => ({ key: toDateInputValue(d), label: WEEKDAYS_SHORT[d.getDay()] }))
+            ).map((h) => (
+              <div
+                key={h.key}
+                role="columnheader"
+                className="border-b border-border bg-muted/40 py-1.5 text-center text-xs font-medium text-muted-foreground capitalize"
+              >
+                {h.label}
+              </div>
+            ))}
           </div>
 
           {days.map((day, i) => {
@@ -285,16 +364,14 @@ export default function CalendarView({
                 index={i}
                 inPeriod={mode === 'week' || day.getMonth() === anchor.getMonth()}
                 isToday={isSameDay(day, today)}
-                isSelected={selected !== null && isSameDay(day, selected)}
+                isSelected={selectedKey === key}
                 animate={direction !== 0}
                 tasks={tasksByDay.get(key) ?? EMPTY_TASKS}
+                events={eventsByDay.get(key) ?? EMPTY_TASKS}
                 reminders={remindersByDay.get(key) ?? EMPTY_REMINDERS}
                 today={today}
                 onSelect={toggleDay}
-                onCompose={(d) => {
-                  setSelected(d)
-                  requestAnimationFrame(() => composerRef.current?.focus())
-                }}
+                onCreate={create}
                 onOpen={onOpen}
                 onOpenNote={onOpenNote}
                 onToggleDone={onToggleDone}
@@ -304,86 +381,90 @@ export default function CalendarView({
           })}
         </div>
         <p className="mt-2 hidden text-[11px] text-muted-foreground/80 lg:block">
-          Arraste uma tarefa para outro dia para mudar o prazo · duplo clique num dia cria uma tarefa nele · atalhos:
-          ← → navegar, T hoje, M mês, S semana, N nova tarefa, Esc voltar para os próximos
+          Arraste para outro dia para remarcar · duplo clique ou botão direito num dia para criar · atalhos: ← → navegar,
+          T hoje, M mês, S semana, N nova tarefa, E novo evento, Esc voltar para os próximos
         </p>
       </div>
 
-      <aside
-        aria-label={selected ? 'Tarefas do dia' : 'Próximos'}
-        className="flex shrink-0 flex-col border-t border-border lg:w-[22rem] lg:border-t-0 lg:border-l"
-      >
-        <header className="shrink-0 px-5 pt-6 pb-3">
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0">
-              <h3 className="text-sm font-semibold text-foreground">
-                {selected ? (isSameDay(selected, today) ? 'Hoje' : capitalize(dayLabel(selected))) : 'Próximos'}
-              </h3>
-              <p className="text-xs text-muted-foreground">
-                {selected ? dayCountLabel(tasksByDay.get(toDateInputValue(selected))?.length ?? 0) : 'Atrasadas, hoje e as próximas duas semanas'}
-              </p>
-            </div>
-            {selected && (
-              <button
-                type="button"
-                onClick={() => setSelected(null)}
-                title="Ver os próximos dias (Esc)"
-                className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
-              >
-                <X size={13} />
-                Próximos
-              </button>
-            )}
-          </div>
-          <TaskComposer
-            ref={composerRef}
-            columns={columns}
-            // key: ao trocar de dia, o prazo do formulário volta a ser o do dia escolhido.
-            key={selected ? toDateInputValue(selected) : 'agenda'}
-            defaultDue={selected ?? today}
-            onCreate={onCreate}
-            className="mt-3"
-          />
-        </header>
-
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.div
-            key={selected ? toDateInputValue(selected) : 'agenda'}
-            initial={{ opacity: 0, x: 12 }}
+      <AnimatePresence initial={false}>
+        {panelOpen && (
+          <motion.aside
+            key="panel"
+            aria-label={selected ? 'Agenda do dia' : 'Próximos'}
+            initial={{ opacity: 0, x: 24 }}
             animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -12 }}
+            exit={{ opacity: 0, x: 24 }}
             transition={{ duration: 0.18, ease: 'easeOut' }}
-            className="px-3 pb-6 lg:min-h-0 lg:flex-1 lg:overflow-y-auto"
+            className="flex shrink-0 flex-col border-t border-border lg:w-[22rem] lg:border-t-0 lg:border-l"
           >
-            {selected ? (
-              <DayPanel
-                tasks={tasksByDay.get(toDateInputValue(selected)) ?? EMPTY_TASKS}
-                reminders={remindersByDay.get(toDateInputValue(selected)) ?? EMPTY_REMINDERS}
-                onOpen={onOpen}
-                onOpenNote={onOpenNote}
-                onToggleDone={onToggleDone}
-              />
-            ) : (
-              <AgendaPanel
-                tasks={tasks}
-                notes={notes}
-                today={today}
-                onOpen={onOpen}
-                onOpenNote={onOpenNote}
-                onToggleDone={onToggleDone}
-              />
-            )}
-          </motion.div>
-        </AnimatePresence>
-      </aside>
+            <header className="flex shrink-0 items-start justify-between gap-2 px-5 pt-5 pb-3">
+              <div className="min-w-0">
+                <h3 className="text-sm font-semibold text-foreground">
+                  {selected ? (isSameDay(selected, today) ? 'Hoje' : capitalize(dayLabel(selected))) : 'Próximos'}
+                </h3>
+                <p className="text-xs text-muted-foreground">
+                  {selected
+                    ? dayCountLabel(tasksByDay.get(selectedKey!)?.length ?? 0, eventsByDay.get(selectedKey!)?.length ?? 0)
+                    : 'Atrasadas, hoje e as próximas duas semanas'}
+                </p>
+              </div>
+              {selected && (
+                <button
+                  type="button"
+                  onClick={() => setSelected(null)}
+                  title="Ver os próximos dias (Esc)"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+                >
+                  <X size={13} />
+                  Próximos
+                </button>
+              )}
+            </header>
+
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={selectedKey ?? 'agenda'}
+                initial={{ opacity: 0, x: 12 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -12 }}
+                transition={{ duration: 0.18, ease: 'easeOut' }}
+                className="px-3 pb-6 lg:min-h-0 lg:flex-1 lg:overflow-y-auto"
+              >
+                {selected ? (
+                  <DayPanel
+                    day={selected}
+                    tasks={tasksByDay.get(selectedKey!) ?? EMPTY_TASKS}
+                    events={eventsByDay.get(selectedKey!) ?? EMPTY_TASKS}
+                    reminders={remindersByDay.get(selectedKey!) ?? EMPTY_REMINDERS}
+                    onCreate={create}
+                    onOpen={onOpen}
+                    onOpenNote={onOpenNote}
+                    onToggleDone={onToggleDone}
+                  />
+                ) : (
+                  <AgendaPanel
+                    tasks={tasks}
+                    events={events}
+                    notes={notes}
+                    today={today}
+                    onOpen={onOpen}
+                    onOpenNote={onOpenNote}
+                    onToggleDone={onToggleDone}
+                  />
+                )}
+              </motion.div>
+            </AnimatePresence>
+          </motion.aside>
+        )}
+      </AnimatePresence>
     </div>
   )
 }
 
 const EMPTY_TASKS: Task[] = []
+const EMPTY_REMINDERS: NoteReminder[] = []
 /** Faixa à esquerda da tarefa no dia, na cor da prioridade (classes completas para o Tailwind). */
 const PRIORITY_BORDER = ['border-transparent', 'border-sky-500', 'border-amber-500', 'border-orange-500', 'border-red-500']
-const EMPTY_REMINDERS: NoteReminder[] = []
 
 const DayCell = memo(function DayCell({
   day,
@@ -394,10 +475,11 @@ const DayCell = memo(function DayCell({
   isSelected,
   animate,
   tasks,
+  events,
   reminders,
   today,
   onSelect,
-  onCompose,
+  onCreate,
   onOpen,
   onOpenNote,
   onToggleDone,
@@ -411,10 +493,11 @@ const DayCell = memo(function DayCell({
   isSelected: boolean
   animate: boolean
   tasks: Task[]
+  events: Task[]
   reminders: NoteReminder[]
   today: Date
   onSelect: (day: Date) => void
-  onCompose: (day: Date) => void
+  onCreate: (kind: CreateKind, day: Date) => void
   onOpen: (id: string) => void
   onOpenNote: (id: string) => void
   onToggleDone: (task: Task, origin?: Origin) => void
@@ -440,87 +523,185 @@ const DayCell = memo(function DayCell({
 
   const week = mode === 'week'
   const limit = week ? Infinity : MAX_PER_CELL
-  const items = tasks.length + reminders.length
-  const shownTasks = tasks.slice(0, limit)
-  const shownReminders = reminders.slice(0, Math.max(0, limit - shownTasks.length))
-  const hidden = items - shownTasks.length - shownReminders.length
-  const total = tasks.length
+  const shownEvents = events.slice(0, limit)
+  const shownTasks = tasks.slice(0, Math.max(0, limit - shownEvents.length))
+  const shownReminders = reminders.slice(0, Math.max(0, limit - shownEvents.length - shownTasks.length))
+  const total = events.length + tasks.length + reminders.length
+  const hidden = total - shownEvents.length - shownTasks.length - shownReminders.length
+  const label = [
+    `${day.getDate()} de ${MONTHS_LONG[day.getMonth()]}`,
+    events.length ? `${events.length} ${events.length === 1 ? 'evento' : 'eventos'}` : null,
+    tasks.length ? `${tasks.length} ${tasks.length === 1 ? 'tarefa' : 'tarefas'}` : null,
+  ]
+    .filter(Boolean)
+    .join(', ')
 
   return (
-    <div
-      ref={ref}
-      role="gridcell"
-      tabIndex={0}
-      aria-selected={isSelected}
-      aria-label={`${day.getDate()} de ${MONTHS_LONG[day.getMonth()]}${total ? `, ${total} ${total === 1 ? 'tarefa' : 'tarefas'}` : ''}`}
-      onClick={() => onSelect(day)}
-      onDoubleClick={() => onCompose(day)}
-      onKeyDown={(e) => {
-        if (e.target !== e.currentTarget) return
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault()
-          onSelect(day)
-        }
-      }}
-      className={cn(
-        'flex min-h-0 cursor-pointer flex-col justify-start gap-0.5 overflow-hidden border-border p-1 text-left outline-none transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
-        week && 'gap-1 overflow-y-auto p-1.5',
-        animate && 'animate-slide-x',
-        index % 7 !== 6 && 'border-r',
-        !week && index < 35 && 'border-b',
-        !inPeriod && 'bg-muted/20 text-muted-foreground/60',
-        isSelected && 'bg-primary/10 ring-1 ring-primary/50 ring-inset',
-        over && 'bg-primary/15 ring-2 ring-primary ring-inset'
-      )}
-    >
-      <span
-        className={cn(
-          'inline-flex size-6 shrink-0 items-center justify-center rounded-full text-xs',
-          isToday && 'bg-primary font-semibold text-primary-foreground',
-          week && 'mb-0.5'
-        )}
-      >
-        {day.getDate()}
-      </span>
-      {shownTasks.map((task) => (
-        <TaskChip key={task.id} task={task} today={today} week={week} onOpen={onOpen} onToggleDone={onToggleDone} />
-      ))}
-      {shownReminders.map((r) => (
-        <button
-          key={r.id}
-          type="button"
-          title={`Lembrete da nota: ${r.title}`}
-          onClick={(e) => {
-            e.stopPropagation()
-            onOpenNote(r.id)
+    <ContextMenu>
+      <ContextMenuTrigger>
+        <div
+          ref={ref}
+          role="gridcell"
+          tabIndex={0}
+          aria-selected={isSelected}
+          aria-label={label}
+          onClick={() => onSelect(day)}
+          onDoubleClick={() => onCreate('task', day)}
+          onKeyDown={(e) => {
+            if (e.target !== e.currentTarget) return
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault()
+              onSelect(day)
+            }
           }}
           className={cn(
-            'hidden items-center gap-1 truncate rounded px-1 text-left text-[11px] leading-4 text-amber-700 hover:bg-amber-500/15 sm:flex dark:text-amber-300',
-            week && 'py-0.5'
+            'flex min-h-0 cursor-pointer flex-col justify-start gap-0.5 overflow-hidden border-border p-1 text-left outline-none transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
+            week && 'gap-1 overflow-y-auto p-1.5',
+            animate && 'animate-slide-x',
+            index % 7 !== 6 && 'border-r',
+            !week && index < 35 && 'border-b',
+            !inPeriod && 'bg-muted/20 text-muted-foreground/60',
+            isSelected && 'bg-primary/10 ring-1 ring-primary/50 ring-inset',
+            over && 'bg-primary/15 ring-2 ring-primary ring-inset'
           )}
         >
-          <Bell size={10} className="shrink-0" />
-          <span className="truncate">
-            {timeLabel(r.at)} {r.title}
+          <span
+            className={cn(
+              'inline-flex size-6 shrink-0 items-center justify-center rounded-full text-xs',
+              isToday && 'bg-primary font-semibold text-primary-foreground',
+              week && 'mb-0.5'
+            )}
+          >
+            {day.getDate()}
           </span>
-        </button>
-      ))}
-      {items > 0 && (
-        // Celular: um ponto por item (até 3), sem texto.
-        <span aria-hidden="true" className="flex gap-0.5 px-1 sm:hidden">
-          {tasks.slice(0, 3).map((task) => (
-            <span
-              key={task.id}
-              className={cn('size-1.5 rounded-full', task.status === 'done' ? 'bg-muted-foreground/50' : 'bg-primary')}
-            />
+          {shownEvents.map((event) => (
+            <EventChip key={event.id} event={event} day={day} week={week} onOpen={onOpen} />
           ))}
-          {reminders.slice(0, Math.max(0, 3 - tasks.length)).map((r) => (
-            <span key={r.id} className="size-1.5 rounded-full bg-amber-500" />
+          {shownTasks.map((task) => (
+            <TaskChip key={task.id} task={task} today={today} week={week} onOpen={onOpen} onToggleDone={onToggleDone} />
           ))}
-        </span>
-      )}
-      {hidden > 0 && <span className="hidden px-1 text-[10px] text-muted-foreground sm:block">+{hidden}</span>}
-    </div>
+          {shownReminders.map((r) => (
+            <button
+              key={r.id}
+              type="button"
+              title={`Lembrete da nota: ${r.title}`}
+              onClick={(e) => {
+                e.stopPropagation()
+                onOpenNote(r.id)
+              }}
+              className={cn(
+                'hidden items-center gap-1 truncate rounded px-1 text-left text-[11px] leading-4 text-amber-700 hover:bg-amber-500/15 sm:flex dark:text-amber-300',
+                week && 'py-0.5'
+              )}
+            >
+              <Bell size={10} className="shrink-0" />
+              <span className="truncate">
+                {timeLabel(r.at)} {r.title}
+              </span>
+            </button>
+          ))}
+          {total > 0 && (
+            // Celular: um ponto por item (até 3), sem texto.
+            <span aria-hidden="true" className="flex gap-0.5 px-1 sm:hidden">
+              {events.slice(0, 3).map((e) => (
+                <span key={e.id} className="size-1.5 rounded-full bg-violet-500" />
+              ))}
+              {tasks.slice(0, Math.max(0, 3 - events.length)).map((task) => (
+                <span
+                  key={task.id}
+                  className={cn('size-1.5 rounded-full', task.status === 'done' ? 'bg-muted-foreground/50' : 'bg-primary')}
+                />
+              ))}
+              {reminders.slice(0, Math.max(0, 3 - events.length - tasks.length)).map((r) => (
+                <span key={r.id} className="size-1.5 rounded-full bg-amber-500" />
+              ))}
+            </span>
+          )}
+          {hidden > 0 && <span className="hidden px-1 text-[10px] text-muted-foreground sm:block">+{hidden}</span>}
+        </div>
+      </ContextMenuTrigger>
+      <ContextMenuContent>
+        <MenuItem onClick={() => onCreate('task', day)}>
+          <ListPlus />
+          Nova tarefa neste dia
+        </MenuItem>
+        <MenuItem onClick={() => onCreate('event', day)}>
+          <CalendarPlus />
+          Novo evento neste dia
+        </MenuItem>
+        <MenuSeparator />
+        <MenuItem onClick={() => onSelect(day)}>
+          <CalendarClock />
+          {isSelected ? 'Voltar para os próximos' : 'Ver a agenda do dia'}
+        </MenuItem>
+      </ContextMenuContent>
+    </ContextMenu>
+  )
+})
+
+/** Hook de arrastar para um dia (tarefas e eventos). */
+function useDragToDay(id: string) {
+  const ref = useRef<HTMLDivElement | null>(null)
+  const [dragging, setDragging] = useState(false)
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    return draggable({
+      element: el,
+      getInitialData: (): CalendarDragData => ({ type: 'calendar-task', taskId: id }),
+      onDragStart: () => setDragging(true),
+      onDrop: () => setDragging(false),
+    })
+  }, [id])
+  return { ref, dragging }
+}
+
+/** Evento dentro do dia: cor própria, hora de início; arrastável; clique abre. */
+const EventChip = memo(function EventChip({
+  event,
+  day,
+  week,
+  onOpen,
+}: {
+  event: Task
+  day: Date
+  week: boolean
+  onOpen: (id: string) => void
+}) {
+  const { ref, dragging } = useDragToDay(event.id)
+  const [now] = useState(() => Date.now())
+  const start = event.startAt ? toDate(event.startAt) : null
+  // Num evento de vários dias, a hora só aparece no primeiro.
+  const showTime = !event.allDay && start !== null && isSameDay(start, day)
+  const past = event.dueAt ? toDate(event.dueAt).getTime() < now : false
+
+  return (
+    <TaskContextMenu task={event}>
+      <div
+        ref={ref}
+        role="button"
+        tabIndex={-1}
+        title={[event.title, event.location].filter(Boolean).join(' · ')}
+        onClick={(e) => {
+          e.stopPropagation()
+          onOpen(event.id)
+        }}
+        onDoubleClick={(e) => e.stopPropagation()}
+        className={cn(
+          'hidden cursor-grab items-center gap-1 rounded px-1 text-[11px] leading-4 transition-[opacity,background-color] active:cursor-grabbing sm:flex',
+          week && 'py-1 text-xs leading-snug',
+          event.allDay
+            ? 'bg-violet-500/80 font-medium text-white hover:bg-violet-500'
+            : 'text-foreground hover:bg-violet-500/15',
+          past && 'opacity-55',
+          dragging && 'opacity-40'
+        )}
+      >
+        {!event.allDay && <span className="size-1.5 shrink-0 rounded-full bg-violet-500" />}
+        {showTime && <span className="shrink-0 tabular-nums text-muted-foreground">{timeLabel(start!)}</span>}
+        <span className={cn('truncate', week && 'whitespace-normal break-words line-clamp-2')}>{event.title}</span>
+      </div>
+    </TaskContextMenu>
   )
 })
 
@@ -538,92 +719,122 @@ const TaskChip = memo(function TaskChip({
   onOpen: (id: string) => void
   onToggleDone: (task: Task, origin?: Origin) => void
 }) {
-  const ref = useRef<HTMLDivElement | null>(null)
-  const [dragging, setDragging] = useState(false)
-
-  useEffect(() => {
-    const el = ref.current
-    if (!el) return
-    return draggable({
-      element: el,
-      getInitialData: (): CalendarDragData => ({ type: 'calendar-task', taskId: task.id }),
-      onDragStart: () => setDragging(true),
-      onDrop: () => setDragging(false),
-    })
-  }, [task.id])
-
+  const { ref, dragging } = useDragToDay(task.id)
   const done = task.status === 'done'
   const overdue = isOverdue(task, today)
 
   return (
     <TaskContextMenu task={task}>
-    <div
-      ref={ref}
-      role="button"
-      tabIndex={-1}
-      title={task.title}
-      onClick={(e) => {
-        e.stopPropagation()
-        onOpen(task.id)
-      }}
-      onDoubleClick={(e) => e.stopPropagation()}
-      className={cn(
-        'hidden cursor-grab items-center gap-1 rounded border-l-2 px-1 text-[11px] leading-4 transition-[opacity,background-color] active:cursor-grabbing sm:flex',
-        week && 'py-1 text-xs leading-snug',
-        PRIORITY_BORDER[Math.min(Math.max(task.priority, 0), 4)],
-        done
-          ? 'text-muted-foreground'
-          : overdue
-            ? 'bg-destructive/10 text-destructive'
-            : task.status === 'doing'
-              ? 'bg-sky-500/15 text-foreground'
-              : 'bg-primary/12 text-foreground hover:bg-primary/20',
-        dragging && 'opacity-40'
-      )}
-    >
-      {week && (
-        <span onClick={(e) => e.stopPropagation()} className="flex shrink-0">
-          <TaskCheckboxLite task={task} onToggleDone={onToggleDone} />
+      <div
+        ref={ref}
+        role="button"
+        tabIndex={-1}
+        title={task.title}
+        onClick={(e) => {
+          e.stopPropagation()
+          onOpen(task.id)
+        }}
+        onDoubleClick={(e) => e.stopPropagation()}
+        className={cn(
+          'hidden cursor-grab items-center gap-1 rounded border-l-2 px-1 text-[11px] leading-4 transition-[opacity,background-color] active:cursor-grabbing sm:flex',
+          week && 'py-1 text-xs leading-snug',
+          PRIORITY_BORDER[Math.min(Math.max(task.priority, 0), 4)],
+          done
+            ? 'text-muted-foreground'
+            : overdue
+              ? 'bg-destructive/10 text-destructive'
+              : task.status === 'doing'
+                ? 'bg-sky-500/15 text-foreground'
+                : 'bg-primary/12 text-foreground hover:bg-primary/20',
+          dragging && 'opacity-40'
+        )}
+      >
+        {week && (
+          <span onClick={(e) => e.stopPropagation()} className="flex shrink-0">
+            <TaskCheckboxLite task={task} onToggleDone={onToggleDone} />
+          </span>
+        )}
+        <span className={cn('truncate', done && 'line-through', week && 'whitespace-normal break-words line-clamp-2')}>
+          {task.title}
         </span>
-      )}
-      <span className={cn('truncate', done && 'line-through', week && 'whitespace-normal break-words line-clamp-2')}>
-        {task.title}
-      </span>
-    </div>
+      </div>
     </TaskContextMenu>
   )
 })
 
 function DayPanel({
+  day,
   tasks,
+  events,
   reminders,
+  onCreate,
   onOpen,
   onOpenNote,
   onToggleDone,
 }: {
+  day: Date
   tasks: Task[]
+  events: Task[]
   reminders: NoteReminder[]
+  onCreate: (kind: CreateKind, day: Date) => void
   onOpen: (id: string) => void
   onOpenNote: (id: string) => void
   onToggleDone: (task: Task, origin?: Origin) => void
 }) {
-  if (tasks.length === 0 && reminders.length === 0) {
-    return <EmptyHint icon={CalendarClock} text="Nada marcado neste dia. Crie uma tarefa acima ou arraste uma para cá." />
+  if (tasks.length === 0 && events.length === 0 && reminders.length === 0) {
+    return (
+      <div className="flex flex-col items-center gap-3 px-6 py-8 text-center">
+        <CalendarClock size={22} className="animate-float text-muted-foreground/50" />
+        <p className="text-xs text-muted-foreground">Nada marcado neste dia.</p>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={() => onCreate('task', day)}
+            className="rounded-md border border-border px-2.5 py-1.5 text-xs text-foreground hover:bg-muted"
+          >
+            Nova tarefa
+          </button>
+          <button
+            type="button"
+            onClick={() => onCreate('event', day)}
+            className="rounded-md border border-border px-2.5 py-1.5 text-xs text-foreground hover:bg-muted"
+          >
+            Novo evento
+          </button>
+        </div>
+      </div>
+    )
   }
   return (
-    <>
-      <ul>
-        {tasks.map((task) => (
-          <TaskListItem key={task.id} task={task} onOpen={onOpen} onToggleDone={onToggleDone} compact draggableToDay />
-        ))}
-      </ul>
+    <div className="flex flex-col gap-3">
+      {events.length > 0 && (
+        <section>
+          <SectionTitle tone="event" label="Eventos" count={events.length} />
+          <ul>
+            {events.map((event) => (
+              <EventRow key={event.id} event={event} day={day} onOpen={onOpen} />
+            ))}
+          </ul>
+        </section>
+      )}
+      {tasks.length > 0 && (
+        <section>
+          <SectionTitle label="Tarefas" count={tasks.length} />
+          <ul>
+            {tasks.map((task) => (
+              <TaskListItem key={task.id} task={task} onOpen={onOpen} onToggleDone={onToggleDone} compact draggableToDay />
+            ))}
+          </ul>
+        </section>
+      )}
       <ReminderList reminders={reminders} onOpenNote={onOpenNote} />
-    </>
+    </div>
   )
 }
 
 function AgendaPanel({
   tasks,
+  events,
   notes,
   today,
   onOpen,
@@ -631,13 +842,14 @@ function AgendaPanel({
   onToggleDone,
 }: {
   tasks: Task[]
+  events: Task[]
   notes: Note[]
   today: Date
   onOpen: (id: string) => void
   onOpenNote: (id: string) => void
   onToggleDone: (task: Task, origin?: Origin) => void
 }) {
-  const groups = useMemo(() => agendaGroups(tasks, today, 14), [tasks, today])
+  const groups = useMemo(() => agendaGroups(tasks, today, 14, events), [tasks, events, today])
   const unscheduled = useMemo(() => unscheduledTasks(tasks), [tasks])
   const [showAllUnscheduled, setShowAllUnscheduled] = useState(false)
   const upcomingReminders = useMemo(() => {
@@ -656,34 +868,36 @@ function AgendaPanel({
   return (
     <div className="flex flex-col gap-4">
       {groups.length === 0 && upcomingReminders.length === 0 && (
-        <EmptyHint icon={CalendarClock} text="Nada pela frente nas próximas duas semanas." />
+        <div className="flex flex-col items-center gap-2 px-6 py-8 text-center">
+          <CalendarClock size={22} className="animate-float text-muted-foreground/50" />
+          <p className="text-xs text-muted-foreground">Nada pela frente nas próximas duas semanas.</p>
+        </div>
       )}
 
-      {groups.map((group) => (
-        <section key={group.key}>
-          <h4
-            className={cn(
-              'flex items-center gap-1.5 px-2 pb-1 text-[11px] font-semibold tracking-wide uppercase',
-              group.tone === 'overdue' ? 'text-destructive' : group.tone === 'today' ? 'text-primary' : 'text-muted-foreground'
-            )}
-          >
-            {group.label}
-            <span className="font-normal tabular-nums opacity-70">{group.tasks.length}</span>
-          </h4>
-          <ul>
-            {group.tasks.map((task) => (
-              <TaskListItem key={task.id} task={task} onOpen={onOpen} onToggleDone={onToggleDone} compact draggableToDay />
-            ))}
-          </ul>
-        </section>
-      ))}
+      {groups.map((group) => {
+        const groupDay = group.key === 'overdue' ? today : (fromDateInputValue(group.key) ?? today)
+        return (
+          <section key={group.key}>
+            <SectionTitle
+              tone={group.tone === 'overdue' ? 'overdue' : group.tone === 'today' ? 'today' : undefined}
+              label={group.label}
+              count={group.tasks.length + group.events.length}
+            />
+            <ul>
+              {group.events.map((event) => (
+                <EventRow key={event.id} event={event} day={groupDay} onOpen={onOpen} />
+              ))}
+              {group.tasks.map((task) => (
+                <TaskListItem key={task.id} task={task} onOpen={onOpen} onToggleDone={onToggleDone} compact draggableToDay />
+              ))}
+            </ul>
+          </section>
+        )
+      })}
 
       {upcomingReminders.length > 0 && (
         <section>
-          <h4 className="flex items-center gap-1.5 px-2 pb-1 text-[11px] font-semibold tracking-wide text-amber-700 uppercase dark:text-amber-300">
-            Lembretes de notas
-            <span className="font-normal tabular-nums opacity-70">{upcomingReminders.length}</span>
-          </h4>
+          <SectionTitle tone="reminder" label="Lembretes de notas" count={upcomingReminders.length} />
           <ReminderList reminders={upcomingReminders} onOpenNote={onOpenNote} withDay />
         </section>
       )}
@@ -713,6 +927,101 @@ function AgendaPanel({
         </section>
       )}
     </div>
+  )
+}
+
+function SectionTitle({
+  label,
+  count,
+  tone,
+}: {
+  label: string
+  count: number
+  tone?: 'overdue' | 'today' | 'event' | 'reminder'
+}) {
+  return (
+    <h4
+      className={cn(
+        'flex items-center gap-1.5 px-2 pb-1 text-[11px] font-semibold tracking-wide uppercase',
+        tone === 'overdue'
+          ? 'text-destructive'
+          : tone === 'today'
+            ? 'text-primary'
+            : tone === 'event'
+              ? 'text-violet-600 dark:text-violet-300'
+              : tone === 'reminder'
+                ? 'text-amber-700 dark:text-amber-300'
+                : 'text-muted-foreground'
+      )}
+    >
+      {label}
+      <span className="font-normal tabular-nums opacity-70">{count}</span>
+    </h4>
+  )
+}
+
+/** Evento na lista do painel: horário, faixa colorida, título e local. Arrastável. */
+function EventRow({ event, day, onOpen }: { event: Task; day: Date; onOpen: (id: string) => void }) {
+  const ref = useRef<HTMLLIElement | null>(null)
+  const [dragging, setDragging] = useState(false)
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    return draggable({
+      element: el,
+      getInitialData: (): CalendarDragData => ({ type: 'calendar-task', taskId: event.id }),
+      onDragStart: () => setDragging(true),
+      onDrop: () => setDragging(false),
+    })
+  }, [event.id])
+
+  const [now] = useState(() => Date.now())
+  const start = event.startAt ? toDate(event.startAt) : null
+  const end = event.dueAt ? toDate(event.dueAt) : start
+  const past = end ? end.getTime() < now : false
+  const sameDay = start && end && isSameDay(start, end)
+
+  return (
+    <li ref={ref} className={cn('cursor-grab active:cursor-grabbing', dragging && 'opacity-40')}>
+      <TaskContextMenu task={event}>
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => onOpen(event.id)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault()
+              onOpen(event.id)
+            }
+          }}
+          className={cn(
+            'flex items-stretch gap-3 rounded-lg px-2 py-2 outline-none transition-colors hover:bg-muted/60 focus-visible:bg-muted/60',
+            past && 'opacity-55'
+          )}
+        >
+          <span className="flex w-11 shrink-0 flex-col items-end pt-0.5 text-[11px] leading-tight text-muted-foreground tabular-nums">
+            {event.allDay ? (
+              <span>Dia todo</span>
+            ) : (
+              <>
+                <span className="text-foreground">{start && isSameDay(start, day) ? timeLabel(start) : '…'}</span>
+                {end && sameDay && <span>{timeLabel(end)}</span>}
+              </>
+            )}
+          </span>
+          <span className="w-1 shrink-0 rounded-full bg-violet-500" />
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span className="text-sm break-words text-foreground">{event.title}</span>
+            {event.location && (
+              <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                <MapPin size={11} className="shrink-0" />
+                <span className="truncate">{event.location}</span>
+              </span>
+            )}
+          </span>
+        </div>
+      </TaskContextMenu>
+    </li>
   )
 }
 
@@ -747,15 +1056,6 @@ function ReminderList({
         </li>
       ))}
     </ul>
-  )
-}
-
-function EmptyHint({ icon: Icon, text }: { icon: typeof Bell; text: string }) {
-  return (
-    <div className="flex flex-col items-center gap-2 px-6 py-8 text-center">
-      <Icon size={22} className="animate-float text-muted-foreground/50" />
-      <p className="text-xs text-muted-foreground">{text}</p>
-    </div>
   )
 }
 
@@ -805,8 +1105,12 @@ function capitalize(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
-function dayCountLabel(count: number): string {
-  return count === 0 ? 'Nenhuma tarefa neste dia.' : `${count} ${count === 1 ? 'tarefa' : 'tarefas'}`
+function dayCountLabel(tasks: number, events: number): string {
+  const parts = [
+    events ? `${events} ${events === 1 ? 'evento' : 'eventos'}` : null,
+    tasks ? `${tasks} ${tasks === 1 ? 'tarefa' : 'tarefas'}` : null,
+  ].filter(Boolean)
+  return parts.length ? parts.join(' · ') : 'Nada marcado.'
 }
 
 const SHORT_MONTH = new Intl.DateTimeFormat('pt-BR', { month: 'short' })

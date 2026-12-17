@@ -74,7 +74,15 @@ export async function claimDueReminders(now = new Date()): Promise<Claimed[]> {
     .update(tasks)
     .set({ remindedAt: now })
     .where(and(taskDue, inArray(tasks.id, db.select({ id: tasks.id }).from(tasks).where(taskDue).limit(CLAIM_BATCH))))
-    .returning({ id: tasks.id, userId: tasks.userId, title: tasks.title, dueAt: tasks.dueAt })
+    .returning({
+      id: tasks.id,
+      userId: tasks.userId,
+      title: tasks.title,
+      dueAt: tasks.dueAt,
+      kind: tasks.kind,
+      startAt: tasks.startAt,
+      allDay: tasks.allDay,
+    })
 
   return [
     ...dueNotes.map((n) => {

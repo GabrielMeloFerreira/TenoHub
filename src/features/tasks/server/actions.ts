@@ -47,6 +47,15 @@ export async function createTask(input: CreateTaskInput): Promise<ActionResult> 
     return fail('not_found', NOTE_NOT_FOUND)
   }
 
+  // Evento: fica fora do quadro (sem coluna), não tem prioridade nem é concluído.
+  if (data.kind === 'event') {
+    await db
+      .insert(tasks)
+      .values({ ...data, columnId: null, status: 'todo', priority: 0, userId: user.id, completedAt: null })
+      .onConflictDoNothing({ target: tasks.id })
+    return ok()
+  }
+
   // A coluna manda no status. Coluna inválida (ex.: apagada em outro dispositivo
   // enquanto esta tarefa era criada offline): usa a padrão do status.
   const column =
@@ -85,6 +94,21 @@ export async function updateTask(input: UpdateTaskInput): Promise<ActionResult> 
 
   if (patch.noteId && !(await noteBelongsTo(user.id, patch.noteId))) {
     return fail('not_found', NOTE_NOT_FOUND)
+  }
+
+  if (current.kind === 'event') {
+    // Evento não muda de coluna, de status nem de prioridade (ex.: uma automação ou um
+    // cliente antigo mandando isso por engano).
+    delete patch.columnId
+    delete patch.status
+    delete patch.priority
+    if (patch.startAt === null) return fail('invalid', 'Informe quando o evento começa.')
+    const remindedAt = patch.remindAt !== undefined ? null : undefined
+    await db
+      .update(tasks)
+      .set({ ...patch, remindedAt, updatedAt: new Date() })
+      .where(and(eq(tasks.id, id), eq(tasks.userId, user.id), isNull(tasks.deletedAt)))
+    return ok()
   }
 
   // Mudou de coluna: o status passa a ser a categoria dela. Mudou só o status (ex.:

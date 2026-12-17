@@ -3,11 +3,13 @@ import { z } from 'zod'
 import { actionSchema, triggerSchema } from '../automations'
 
 export const TASK_STATUSES = ['todo', 'doing', 'done'] as const
+export const TASK_KINDS = ['task', 'event'] as const
 
 const titleSchema = z.string().trim().min(1, 'Informe a tarefa.').max(500, 'Tarefa muito longa.')
 const descriptionSchema = z.string().max(10_000, 'Descrição muito longa.')
 const prioritySchema = z.number().int().min(0).max(4)
 const statusSchema = z.enum(TASK_STATUSES)
+const locationSchema = z.string().trim().max(200, 'Local muito longo.')
 
 export const checklistSchema = z
   .array(
@@ -38,8 +40,15 @@ export const createTaskSchema = z
     noteId: z.uuid().nullable().default(null),
     checklist: checklistSchema.default([]),
     remindAt: z.date().nullable().default(null),
+    kind: z.enum(TASK_KINDS).default('task'),
+    allDay: z.boolean().default(false),
+    location: locationSchema.default(''),
   })
   .refine(datesInOrder, DATE_ORDER)
+  .refine((d) => d.kind !== 'event' || d.startAt !== null, {
+    message: 'Informe quando o evento começa.',
+    path: ['startAt'],
+  })
 
 export const updateTaskSchema = z
   .object({
@@ -55,6 +64,8 @@ export const updateTaskSchema = z
     noteId: z.uuid().nullable().optional(),
     checklist: checklistSchema.optional(),
     remindAt: z.date().nullable().optional(),
+    allDay: z.boolean().optional(),
+    location: locationSchema.optional(),
   })
   .refine((d) => Object.keys(d).some((k) => k !== 'id' && d[k as keyof typeof d] !== undefined), {
     message: 'Nada para atualizar.',
