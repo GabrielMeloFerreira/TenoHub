@@ -14,7 +14,7 @@ export async function updateAppearance(input: Appearance): Promise<ActionResult>
   if (!parsed.success) return parsed.failure
 
   const pro = proFeaturesUsed(parsed.data)
-  if (pro.length > 0 && (await getPlan(user.id)).tier !== 'pro') {
+  if (pro.length > 0 && (await getPlan(user)).tier !== 'pro') {
     return fail('forbidden', `Disponível no Tenohub Pro: ${pro.join(', ')}.`)
   }
 

@@ -38,7 +38,7 @@ export default async function Home() {
     listTaskColumns(user.id),
     listAutomations(user.id),
     getAppearance(user.id),
-    getPlan(user.id),
+    getPlan(user),
     getBilling(user.id),
   ])
 

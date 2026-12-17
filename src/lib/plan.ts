@@ -3,6 +3,8 @@ export type PlanInfo = {
   tier: 'free' | 'pro'
   /** Em teste grátis do Pro: dias que faltam. */
   trialDaysLeft: number | null
+  /** Pro de cortesia (liberado pelo dono, sem pagamento). `until` null: não expira. */
+  courtesy: { until: Date | null } | null
 }
 
 /** Cobrança do Pro (tela do Pro). */

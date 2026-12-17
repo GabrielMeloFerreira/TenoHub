@@ -60,7 +60,7 @@ describe('checkoutSessionParams', () => {
       cancel_url: 'https://app.test/?tela=pro&checkout=cancelado',
       locale: 'pt-BR',
     })
-    expect(params.line_items![0].price_data).toMatchObject({ currency: 'brl', unit_amount: 19000, recurring: { interval: 'year' } })
+    expect(params.line_items![0].price_data).toMatchObject({ currency: 'brl', unit_amount: 32388, recurring: { interval: 'year' } })
   })
 
   it('Pix: pagamento único, cria cliente, reaproveita o existente', () => {
@@ -126,7 +126,7 @@ describe.skipIf(!hasTestDb)('Stripe (integração)', () => {
     await applyStripeEvent(event('checkout.session.completed', pixSession({ payment_status: 'unpaid' })), fakeStripe({}))
     expect(await row()).toBeNull()
     await applyStripeEvent(event('checkout.session.async_payment_succeeded', pixSession()), fakeStripe({}))
-    expect((await getPlan(ALICE)).tier).toBe('pro')
+    expect((await getPlan({ id: ALICE })).tier).toBe('pro')
   })
 
   it('cartão: checkout concluído grava a assinatura; cancelada tira o Pro', async () => {
@@ -139,7 +139,7 @@ describe.skipIf(!hasTestDb)('Stripe (integração)', () => {
     expect(await getBilling(ALICE)).toMatchObject({ method: 'card' })
 
     await applyStripeEvent(event('customer.subscription.deleted', subscription({ status: 'canceled', metadata: {} })), fakeStripe({}))
-    expect((await getPlan(ALICE)).tier).toBe('free')
+    expect((await getPlan({ id: ALICE })).tier).toBe('free')
   })
 
   it('evento de assinatura antiga e cancelada não derruba um Pix válido', async () => {
@@ -157,7 +157,7 @@ describe.skipIf(!hasTestDb)('Stripe (integração)', () => {
     const header = getStripe()!.webhooks.generateTestHeaderString({ payload, secret: WEBHOOK_SECRET })
     const good = await webhook(new Request('http://x', { method: 'POST', body: payload, headers: { 'stripe-signature': header } }))
     expect(good.status).toBe(200)
-    expect((await getPlan(ALICE)).tier).toBe('pro')
+    expect((await getPlan({ id: ALICE })).tier).toBe('pro')
   })
 
   it('startCheckout devolve a URL do Stripe; assinante no cartão não assina de novo; Pix pode renovar', async () => {

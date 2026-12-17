@@ -28,8 +28,12 @@ export async function startCheckout(input: CheckoutInput): Promise<ActionResult<
   const { cycle, method } = parsed.data
 
   const [row] = await db.select().from(subscriptions).where(eq(subscriptions.userId, user.id)).limit(1)
-  const plan = await getPlan(user.id)
-  const paying = plan.tier === 'pro' && plan.trialDaysLeft === null
+  const plan = await getPlan(user)
+  if (plan.courtesy && !plan.courtesy.until) {
+    return fail('conflict', 'Seu Pro é cortesia e não expira: não precisa assinar.')
+  }
+  // Cortesia com prazo pode assinar para continuar depois dela.
+  const paying = plan.tier === 'pro' && plan.trialDaysLeft === null && !plan.courtesy
   const pixPeriod = row?.provider === 'stripe' && Boolean(row.externalId?.startsWith('cs_'))
   if (paying && !(pixPeriod && method === 'pix')) {
     return fail('conflict', 'Você já é assinante do Pro.')

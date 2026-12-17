@@ -289,6 +289,23 @@ export const userPreferences = pgTable('user_preferences', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 })
 
+/**
+ * Pro de cortesia (dono, amigos, parceiros): liberado pelo e-mail, sem pagamento e sem
+ * passar pelo Stripe. Gerenciado no SQL Editor do Supabase (ver README). Vale só para
+ * e-mail confirmado; sem expires_at, não expira. Dá para liberar antes de a pessoa criar
+ * a conta. E-mail sempre em minúsculas (a restrição recusa o resto).
+ */
+export const proGrants = pgTable(
+  'pro_grants',
+  {
+    email: text('email').primaryKey(),
+    note: text('note').notNull().default(''),
+    expiresAt: timestamp('expires_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [check('pro_grants_email_lowercase', sql`${t.email} = lower(btrim(${t.email}))`)]
+)
+
 /*
  * Agnóstica ao gateway de propósito. externalId + provider guardam a referência de
  * quem processa o pagamento; a escolha do gateway não força migração.

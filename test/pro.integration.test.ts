@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { CheckoutInput } from '@/features/pro/catalog'
 import { startCheckout } from '@/features/pro/server/actions'
 import { db } from '@/server/db'
-import { subscriptions } from '@/server/db/schema'
+import { proGrants, subscriptions } from '@/server/db/schema'
+import { getPlan } from '@/server/plan'
 import { signInAs } from './auth-state'
 import { ALICE, hasTestDb, resetDb } from './db'
 
@@ -32,6 +33,42 @@ describe.skipIf(!hasTestDb)('assinatura do Pro (integração)', () => {
 
     await db.update(subscriptions).set({ status: 'active', currentPeriodEnd: inDays(30) })
     expect(await startCheckout({ cycle: 'yearly', method: 'card' })).toMatchObject({ code: 'conflict' })
+  })
+
+  it('cortesia: pelo e-mail confirmado, sem caixa e espaço importarem; vencida não vale', async () => {
+    const alice = { id: ALICE, email: ' Alice@Exemplo.com ', email_confirmed_at: '2026-01-01T00:00:00Z' }
+    expect((await getPlan(alice)).tier).toBe('free')
+
+    await db.insert(proGrants).values({ email: 'alice@exemplo.com', note: 'amiga' })
+    expect(await getPlan(alice)).toEqual({ tier: 'pro', trialDaysLeft: null, courtesy: { until: null } })
+    // E-mail não confirmado (ou sem e-mail) não pega a cortesia de ninguém.
+    expect((await getPlan({ ...alice, email_confirmed_at: null })).tier).toBe('free')
+    expect((await getPlan({ id: ALICE })).tier).toBe('free')
+
+    await db.update(proGrants).set({ expiresAt: inDays(-1) })
+    expect((await getPlan(alice)).tier).toBe('free')
+    const until = inDays(30)
+    await db.update(proGrants).set({ expiresAt: until })
+    expect((await getPlan(alice)).courtesy).toEqual({ until })
+
+    // Cortesia vence o teste grátis (sem contagem de dias); assinatura paga vence a cortesia.
+    await db.insert(subscriptions).values({ userId: ALICE, plan: 'pro', status: 'trialing', currentPeriodEnd: inDays(7) })
+    expect(await getPlan(alice)).toMatchObject({ trialDaysLeft: null, courtesy: { until } })
+    await db.update(subscriptions).set({ status: 'active', currentPeriodEnd: inDays(300) })
+    expect(await getPlan(alice)).toEqual({ tier: 'pro', trialDaysLeft: null, courtesy: null })
+  })
+
+  it('e-mail com maiúscula ou espaço é recusado na tabela de cortesias', async () => {
+    await expect(db.insert(proGrants).values({ email: 'Bob@exemplo.com' })).rejects.toThrow()
+    await expect(db.insert(proGrants).values({ email: ' bob@exemplo.com' })).rejects.toThrow()
+  })
+
+  it('cortesia sem prazo não assina; com prazo pode assinar para continuar depois', async () => {
+    signInAs(ALICE, {}, { email: 'alice@exemplo.com' })
+    await db.insert(proGrants).values({ email: 'alice@exemplo.com' })
+    expect(await startCheckout({ cycle: 'yearly', method: 'card' })).toMatchObject({ ok: false, code: 'conflict' })
+    await db.update(proGrants).set({ expiresAt: inDays(10) })
+    expect(await startCheckout({ cycle: 'yearly', method: 'card' })).toMatchObject({ code: 'unavailable' })
   })
 
   it('exige login', async () => {

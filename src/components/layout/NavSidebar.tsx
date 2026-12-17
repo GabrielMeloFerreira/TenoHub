@@ -107,6 +107,7 @@ export default function NavSidebar({
                   {plan.trialDaysLeft !== null && (
                     <span className="truncate">· {plan.trialDaysLeft} dias de teste</span>
                   )}
+                  {plan.courtesy && <span className="truncate">· cortesia</span>}
                 </>
               ) : (
                 <span className="truncate" title={user.email}>

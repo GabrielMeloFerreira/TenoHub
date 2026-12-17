@@ -198,7 +198,7 @@ Para ligar:
 
 Sem `STRIPE_SECRET_KEY`, a tela do Pro continua funcionando e o botão responde que o pagamento não está disponível (nada é cobrado).
 
-- **Preços** ficam em `src/features/pro/catalog.ts` (centavos). O checkout usa sempre o preço do catálogo, nunca um valor vindo do cliente.
+- **Preços**: R$ 29,99/mês ou R$ 323,88/ano (R$ 26,99/mês, 10% de desconto), no cartão ou no Pix. Ficam em `src/features/pro/catalog.ts` (centavos); o desconto do anual mostrado na tela é calculado deles. O checkout usa sempre o preço do catálogo, nunca um valor vindo do cliente.
 - A linha em `subscriptions` é gravada **só pelo webhook** (assinatura conferida com `STRIPE_WEBHOOK_SECRET`). Os eventos podem chegar repetidos ou fora de ordem: o Pix é idempotente pela sessão, e a assinatura no cartão é relida no Stripe a cada evento.
 - O app considera Pro quem tem `plan = 'pro'` e `status` `active` ou `trialing` dentro do período. Para testar sem pagar:
 
@@ -206,6 +206,28 @@ Sem `STRIPE_SECRET_KEY`, a tela do Pro continua funcionando e o botão responde 
 insert into subscriptions (user_id, plan, status, current_period_end)
 values ('<id do usuário>', 'pro', 'trialing', now() + interval '14 days');
 ```
+
+### Pro de cortesia (você e amigos)
+
+Para dar o Pro sem cobrança (o dono, amigos, parceiros, quem testa), use a tabela `pro_grants`, pelo **SQL Editor do Supabase**. Ela é por **e-mail**: dá para liberar antes de a pessoa criar a conta, e não passa pelo Stripe (nada de cupom ou cartão). Só vale com o e-mail **confirmado**; o app mostra "Pro · cortesia". Com prazo, perto do fim a pessoa pode assinar pela tela do Pro.
+
+```sql
+-- Liberar para sempre (e-mail em minúsculas)
+insert into pro_grants (email, note) values (lower('amigo@exemplo.com'), 'amigo')
+on conflict (email) do update set expires_at = null;
+
+-- Liberar por um tempo
+insert into pro_grants (email, note, expires_at) values (lower('alguem@exemplo.com'), 'teste', now() + interval '3 months')
+on conflict (email) do update set expires_at = excluded.expires_at;
+
+-- Ver quem tem
+select * from pro_grants order by created_at;
+
+-- Tirar
+delete from pro_grants where email = lower('amigo@exemplo.com');
+```
+
+Quem assina e paga continua vendo a assinatura dele (o pago tem preferência); a cortesia vale sobre o teste grátis.
 
 ### Scripts
 

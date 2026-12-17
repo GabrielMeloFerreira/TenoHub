@@ -250,7 +250,7 @@ export async function createAutomation(input: CreateAutomationInput): Promise<Ac
   const parsed = parseInput(createAutomationSchema, input)
   if (!parsed.success) return parsed.failure
 
-  if ((await getPlan(user.id)).tier !== 'pro') {
+  if ((await getPlan(user)).tier !== 'pro') {
     const [{ value }] = await db
       .select({ value: count() })
       .from(taskAutomations)
@@ -273,7 +273,7 @@ export async function updateAutomation(input: UpdateAutomationInput): Promise<Ac
   if (!parsed.success) return parsed.failure
   const { id, enabled } = parsed.data
 
-  if (enabled && (await getPlan(user.id)).tier !== 'pro') {
+  if (enabled && (await getPlan(user)).tier !== 'pro') {
     const [{ value }] = await db
       .select({ value: count() })
       .from(taskAutomations)

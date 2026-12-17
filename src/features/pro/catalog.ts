@@ -12,8 +12,9 @@ export const BILLING_CYCLES = ['monthly', 'yearly'] as const
 export type BillingCycle = (typeof BILLING_CYCLES)[number]
 
 export const PRO_PRICES: Record<BillingCycle, { label: string; totalCents: number; months: number }> = {
-  monthly: { label: 'Mensal', totalCents: 1900, months: 1 },
-  yearly: { label: 'Anual', totalCents: 19000, months: 12 },
+  monthly: { label: 'Mensal', totalCents: 2999, months: 1 },
+  // 10% de desconto: R$ 26,99 por mês, cobrados de uma vez.
+  yearly: { label: 'Anual', totalCents: 32388, months: 12 },
 }
 
 export const PAYMENT_METHODS = ['card', 'pix'] as const
@@ -53,9 +54,9 @@ export function yearlySavingsCents(): number {
   return PRO_PRICES.monthly.totalCents * 12 - PRO_PRICES.yearly.totalCents
 }
 
-/** Quantos meses do mensal a economia do anual paga (arredondado para baixo). */
-export function yearlyFreeMonths(): number {
-  return Math.floor(yearlySavingsCents() / PRO_PRICES.monthly.totalCents)
+/** Desconto do anual sobre 12 meses do mensal, em % inteiro (ex.: 10). */
+export function yearlyDiscountPercent(): number {
+  return Math.round((yearlySavingsCents() / (PRO_PRICES.monthly.totalCents * 12)) * 100)
 }
 
 function joinNames(names: readonly string[]): string {

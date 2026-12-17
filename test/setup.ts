@@ -6,7 +6,15 @@ import { vi } from 'vitest'
  */
 vi.mock('@/server/auth', async () => {
   const { authState } = await import('./auth-state')
-  const current = () => (authState.userId ? { id: authState.userId, user_metadata: authState.metadata } : null)
+  const current = () =>
+    authState.userId
+      ? {
+          id: authState.userId,
+          user_metadata: authState.metadata,
+          email: authState.email ?? undefined,
+          email_confirmed_at: authState.email && authState.emailConfirmed ? '2026-01-01T00:00:00Z' : undefined,
+        }
+      : null
   return {
     getCurrentUser: async () => current(),
     requireUser: async () => {

@@ -38,22 +38,22 @@ describe.skipIf(!hasTestDb)('aparência e plano (integração)', () => {
 
   it('Pro ativo ou em teste salva; vencido não', async () => {
     await db.insert(subscriptions).values({ userId: ALICE, plan: 'pro', status: 'trialing', currentPeriodEnd: inDays(14) })
-    expect(await getPlan(ALICE)).toEqual({ tier: 'pro', trialDaysLeft: 14 })
+    expect(await getPlan({ id: ALICE })).toEqual({ tier: 'pro', trialDaysLeft: 14, courtesy: null })
     expect(await updateAppearance({ ...DEFAULT_APPEARANCE, theme: 'aurora', accent: 'custom', customAccent: '#123456' })).toEqual({ ok: true })
 
     await db.update(subscriptions).set({ status: 'active', currentPeriodEnd: inDays(-1) }).where(eq(subscriptions.userId, ALICE))
-    expect((await getPlan(ALICE)).tier).toBe('free')
+    expect((await getPlan({ id: ALICE })).tier).toBe('free')
     expect(await updateAppearance({ ...DEFAULT_APPEARANCE, theme: 'ocean' })).toMatchObject({ code: 'forbidden' })
 
     await db.update(subscriptions).set({ status: 'active', currentPeriodEnd: null }).where(eq(subscriptions.userId, ALICE))
-    expect(await getPlan(ALICE)).toEqual({ tier: 'pro', trialDaysLeft: null })
+    expect(await getPlan({ id: ALICE })).toEqual({ tier: 'pro', trialDaysLeft: null, courtesy: null })
   })
 
   it('assinatura cancelada ou de outro plano é grátis', async () => {
     await db.insert(subscriptions).values({ userId: ALICE, plan: 'pro', status: 'canceled' })
-    expect((await getPlan(ALICE)).tier).toBe('free')
+    expect((await getPlan({ id: ALICE })).tier).toBe('free')
     await db.update(subscriptions).set({ plan: 'free', status: 'active' }).where(eq(subscriptions.userId, ALICE))
-    expect((await getPlan(ALICE)).tier).toBe('free')
+    expect((await getPlan({ id: ALICE })).tier).toBe('free')
   })
 
   it('entrada inválida é recusada', async () => {

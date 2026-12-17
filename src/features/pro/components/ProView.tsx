@@ -16,7 +16,7 @@ import {
   PRO_PRICES,
   formatBRL,
   monthlyEquivalentCents,
-  yearlyFreeMonths,
+  yearlyDiscountPercent,
   yearlySavingsCents,
   type BillingCycle,
   type PaymentMethod,
@@ -43,7 +43,7 @@ const longDate = (date: Date) =>
  * página do Stripe (startCheckout); a volta cai aqui com ?checkout=sucesso|cancelado.
  */
 export default function ProView({ plan, billing, checkoutReturn, onDismissCheckoutReturn, onTryThemes }: ProViewProps) {
-  const paying = plan.tier === 'pro' && plan.trialDaysLeft === null
+  const paying = plan.tier === 'pro' && plan.trialDaysLeft === null && !plan.courtesy
   const trialing = plan.tier === 'pro' && plan.trialDaysLeft !== null
 
   return (
@@ -55,7 +55,19 @@ export default function ProView({ plan, billing, checkoutReturn, onDismissChecko
           <CheckoutReturnBanner status={checkoutReturn} paying={paying} onDismiss={onDismissCheckoutReturn} />
         )}
 
-        {paying ? (
+        {plan.courtesy ? (
+          <>
+            <StatusCard
+              title="Você é Pro · cortesia"
+              text={
+                plan.courtesy.until
+                  ? `Seu Pro foi liberado de presente até ${longDate(plan.courtesy.until)}. Para continuar depois disso, é só assinar abaixo.`
+                  : 'Seu Pro foi liberado de presente e não expira. Todos os recursos Pro estão liberados, sem pagar nada.'
+              }
+            />
+            {plan.courtesy.until && <Checkout enabled={billing.enabled} />}
+          </>
+        ) : paying ? (
           billing.method === 'card' ? (
             <StatusCard
               title="Você é Pro"
@@ -299,7 +311,7 @@ function Checkout({ enabled, onlyPix = false }: { enabled: boolean; onlyPix?: bo
   const [pending, startTransition] = useTransition()
 
   const price = PRO_PRICES[cycle]
-  const freeMonths = yearlyFreeMonths()
+  const discount = yearlyDiscountPercent()
 
   function choose<T>(set: (v: T) => void, value: T) {
     set(value)
@@ -332,9 +344,9 @@ function Checkout({ enabled, onlyPix = false }: { enabled: boolean; onlyPix?: bo
                 <OptionCard key={c} name="cycle" value={c} checked={cycle === c} onSelect={() => choose(setCycle, c)}>
                   <span className="flex items-center gap-2 text-sm font-medium text-foreground">
                     {p.label}
-                    {c === 'yearly' && freeMonths > 0 && (
+                    {c === 'yearly' && discount > 0 && (
                       <span className="rounded-full bg-primary px-2 py-0.5 text-[11px] font-semibold text-primary-foreground">
-                        {freeMonths === 1 ? '1 mês grátis' : `${freeMonths} meses grátis`}
+                        {discount}% de desconto
                       </span>
                     )}
                   </span>
