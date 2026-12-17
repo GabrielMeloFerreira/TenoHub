@@ -44,13 +44,15 @@ export async function updateSession(request: NextRequest) {
     pathname.startsWith('/forgot-password') ||
     pathname.startsWith('/s/') ||
     pathname.startsWith('/api/cron/') ||
-    pathname.startsWith('/api/webhooks/')
+    pathname.startsWith('/api/webhooks/') ||
+    pathname === '/api/health'
 
   // Rotas de dados respondem 401 em vez de redirecionar: quem chama é o fetch do
   // cliente, que trata o 401 indo para o login.
-  // /api/cron/* e /api/webhooks/*: chamados por serviços, sem sessão (cada rota confere
-  // o próprio segredo: CRON_SECRET, assinatura do Stripe).
-  const serviceRoute = pathname.startsWith('/api/cron/') || pathname.startsWith('/api/webhooks/')
+  // /api/cron/*, /api/webhooks/* e /api/health: chamados por serviços, sem sessão (cron e
+  // webhook conferem o próprio segredo; health não expõe dado nenhum).
+  const serviceRoute =
+    pathname.startsWith('/api/cron/') || pathname.startsWith('/api/webhooks/') || pathname === '/api/health'
   if (!user && pathname.startsWith('/api/') && !serviceRoute) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
   }

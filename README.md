@@ -101,6 +101,12 @@ Acesse [http://localhost:3000](http://localhost:3000).
 - **Authentication › Providers › Google** (opcional) para o botão "Continuar com Google".
 - Com *Confirm email* ligado, o cadastro pede para confirmar o e-mail antes do primeiro login.
 
+### Manter o Supabase ativo (plano grátis)
+
+O plano grátis do Supabase pausa o projeto depois de 7 dias sem uso. O workflow `.github/workflows/keep-alive.yml` chama `GET /api/health` uma vez por dia; a rota faz uma consulta no banco e uma requisição ao login do Supabase, o que conta como uso. O endereço vem da variável `SITE_URL` do repositório (Settings › Secrets and variables › Actions › Variables) ou, sem ela, `https://tenohub.vercel.app`. Para testar na hora: aba **Actions › Manter o Supabase ativo › Run workflow**. Se o site ou o projeto estiverem fora do ar, o job falha e o GitHub avisa por e-mail.
+
+Em repositório público, o GitHub desliga agendamentos depois de 60 dias sem nenhum commit (avisa por e-mail; religue na aba Actions). No plano Pro do Supabase o projeto não pausa e este workflow pode ser removido.
+
 ### Imagens (Supabase Storage)
 
 As imagens ficam no **Supabase Storage**, num bucket privado `note-images`, em `<id do usuário>/<id da imagem>`. A migration `0007_note_images_storage` cria o bucket (até 10 MB por arquivo; PNG, JPG, GIF e WebP) e as regras: cada usuário só lê, envia e apaga na própria pasta.
