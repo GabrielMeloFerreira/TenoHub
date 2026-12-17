@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { BellRing, Check } from 'lucide-react'
 
+import { Switch } from '@/components/ui/switch'
 import { useInstallState } from '@/features/pwa/InstallCard'
 import {
   notificationPermission,
@@ -92,13 +93,7 @@ export default function NotificationSettings() {
                 : 'O servidor manda o lembrete para este aparelho na hora marcada.'}
             </span>
           </span>
-          <input
-            type="checkbox"
-            checked={push === 'on'}
-            disabled={push === 'busy'}
-            onChange={() => void togglePush()}
-            className="size-4 shrink-0 accent-[var(--primary)]"
-          />
+          <Switch checked={push === 'on'} disabled={push === 'busy'} onCheckedChange={() => void togglePush()} />
         </label>
       )}
 

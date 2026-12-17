@@ -56,6 +56,10 @@ import TagList from '@/features/tags/components/TagList'
 import { useTags } from '@/features/tags/hooks/useTags'
 import type { NoteTagLink, Tag } from '@/features/tags/types'
 import CalendarScreen from '@/features/tasks/components/CalendarScreen'
+import NoteTasksButton from '@/features/tasks/components/NoteTasksButton'
+import { TaskActionsProvider, type TaskActions } from '@/features/tasks/components/TaskContextMenu'
+import { NoteActionsProvider, type NoteActions } from '@/features/notes/components/NoteContextMenu'
+import TaskDetail from '@/features/tasks/components/TaskDetail'
 import TasksView from '@/features/tasks/components/TasksView'
 import { useTasks } from '@/features/tasks/hooks/useTasks'
 import type { Automation } from '@/features/tasks/automations'
@@ -78,7 +82,7 @@ import {
 import NavSidebar from './NavSidebar'
 import ResizeHandle from './ResizeHandle'
 
-export type AppUser = { name: string; email: string; avatarUrl: string | null }
+export type AppUser = { name: string; email: string; avatarUrl: string | null; hasCustomAvatar: boolean }
 
 interface AppShellProps {
   initialNotes: Note[]
@@ -236,6 +240,18 @@ export default function AppShell({
     () => (selectedNoteId ? getTagsForNote(selectedNoteId) : []),
     [getTagsForNote, selectedNoteId]
   )
+  /** Tarefas criadas a partir da nota aberta (botão "Tarefas" no topo da nota). */
+  const selectedNoteTasks = useMemo(
+    () => (selectedNoteId ? tasksApi.tasks.filter((t) => t.noteId === selectedNoteId && !t.deletedAt) : []),
+    [tasksApi.tasks, selectedNoteId]
+  )
+  // Painel da tarefa: um só para o app todo (abre por cima de Tarefas, Calendário ou de
+  // uma nota).
+  const openTaskId = useUiStore((s) => s.openTaskId)
+  const openTask = useMemo(
+    () => (openTaskId ? (tasksApi.tasks.find((t) => t.id === openTaskId) ?? null) : null),
+    [openTaskId, tasksApi.tasks]
+  )
 
   const tagNamesOf = useCallback(
     (noteId: string) => getTagsForNote(noteId).map((t) => t.name),
@@ -356,6 +372,31 @@ export default function AppShell({
 
   // Volta da página de pagamento do Stripe (?checkout=sucesso|cancelado): aviso na tela do Pro.
   const [checkoutReturn, setCheckoutReturn] = useState<CheckoutReturn | null>(null)
+
+  // Ações do menu do botão direito (notas e tarefas em qualquer tela).
+  const noteActions = useMemo<NoteActions>(
+    () => ({
+      folders,
+      open: (id) => {
+        setView('notes')
+        handleSelectNote(id)
+      },
+      setPinned,
+      setFavorite,
+      move: moveNote,
+      trash: handleTrash,
+    }),
+    [folders, setView, handleSelectNote, setPinned, setFavorite, moveNote, handleTrash]
+  )
+  const taskActions = useMemo<TaskActions>(
+    () => ({
+      columns: tasksApi.columns,
+      open: (id) => useUiStore.getState().setOpenTaskId(id),
+      update: tasksApi.updateTask,
+      remove: tasksApi.deleteTask,
+    }),
+    [tasksApi.columns, tasksApi.updateTask, tasksApi.deleteTask]
+  )
 
   /** Abre uma nota ou tarefa (clique no lembrete, na notificação ou no aviso). */
   const openReminder = useCallback(
@@ -602,6 +643,19 @@ export default function AppShell({
       onCreateNote={handleCreateNote}
       // O cabeçalho do celular some com a nota aberta: o tempo do foco vem para cá.
       topBarExtra={isMobile ? <FocusPanel compact /> : undefined}
+      tasksButton={
+        selectedNote && (
+          <NoteTasksButton
+            noteId={selectedNote.id}
+            tasks={selectedNoteTasks}
+            onCreate={tasksApi.createTask}
+            onToggleDone={(task, origin) =>
+              tasksApi.updateTask({ id: task.id, status: task.status === 'done' ? 'todo' : 'done' }, origin)
+            }
+            onOpen={(id) => useUiStore.getState().setOpenTaskId(id)}
+          />
+        )
+      }
     />
   )
 
@@ -659,14 +713,12 @@ export default function AppShell({
           onChangeView={setTaskView}
           onCreate={tasksApi.createTask}
           onUpdate={tasksApi.updateTask}
-          onDelete={tasksApi.deleteTask}
           onCreateColumn={tasksApi.createColumn}
           onUpdateColumn={tasksApi.updateColumn}
           onDeleteColumn={tasksApi.deleteColumn}
           onCreateAutomation={tasksApi.createAutomation}
           onToggleAutomation={tasksApi.setAutomationEnabled}
           onDeleteAutomation={tasksApi.deleteAutomation}
-          onOpenNote={handleOpenNote}
         />
       )
       break
@@ -678,8 +730,10 @@ export default function AppShell({
           notes={notes}
           onCreate={tasksApi.createTask}
           onUpdate={tasksApi.updateTask}
-          onDelete={tasksApi.deleteTask}
-          onOpenNote={handleOpenNote}
+          onOpenNote={(id) => {
+            setView('notes')
+            handleOpenNote(id)
+          }}
         />
       )
       break
@@ -724,7 +778,8 @@ export default function AppShell({
   const selectedTagId = listFilter.kind === 'tag' ? listFilter.id : null
 
   return (
-    <>
+    <NoteActionsProvider value={noteActions}>
+    <TaskActionsProvider value={taskActions}>
       <PreviewBanner onSeePro={openPro} />
       {palette}
       {/* Barra lateral fechada (arrastada até sumir ou Ctrl/⌘ B): um trilho fino para reabrir. */}
@@ -812,6 +867,21 @@ export default function AppShell({
           {content}
         </div>
       </main>
-    </>
+
+      <TaskDetail
+        task={openTask}
+        columns={tasksApi.columns}
+        notes={notes}
+        onClose={() => useUiStore.getState().setOpenTaskId(null)}
+        onUpdate={(id, patch, origin) => tasksApi.updateTask({ id, ...patch }, origin)}
+        onDelete={tasksApi.deleteTask}
+        onOpenNote={(noteId) => {
+          useUiStore.getState().setOpenTaskId(null)
+          setView('notes')
+          handleOpenNote(noteId)
+        }}
+      />
+    </TaskActionsProvider>
+    </NoteActionsProvider>
   )
 }

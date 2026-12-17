@@ -9,6 +9,7 @@ import { formatDue, taskGroup, toDate, type TaskGroupKey } from '../dates'
 import type { NewTaskInput } from '../hooks/useTasks'
 import { byBoardOrder, isOverdue, priorityMeta } from '../model'
 import type { Task, TaskColumn } from '../types'
+import TaskContextMenu from './TaskContextMenu'
 import { ChecklistProgress, ColumnPill, FocusTime, PriorityFlag, ReminderChip, TaskCheckbox, TaskTitle } from './TaskBits'
 
 export type ListGroupBy = 'column' | 'due'
@@ -160,6 +161,7 @@ function ListRow({
 
   return (
     <li className="border-b border-border/70 last:border-b-0">
+      <TaskContextMenu task={task}>
       <div
         role="button"
         tabIndex={0}
@@ -212,6 +214,7 @@ function ListRow({
           {task.focusMinutes ? <FocusTime minutes={task.focusMinutes} /> : <span className="text-xs text-muted-foreground">—</span>}
         </span>
       </div>
+      </TaskContextMenu>
     </li>
   )
 }

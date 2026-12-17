@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { onlineManager, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { ReactQueryDevtools } from '@tanstack/react-query-devtools'
+import { MotionConfig } from 'motion/react'
 import {
   PersistQueryClientProvider,
   persistQueryClientSave,
@@ -75,10 +76,14 @@ export default function Providers({
       persistOptions={persistOptions}
       onSuccess={() => resumePendingMutations(queryClient)}
     >
-      <Toaster>
-        <SyncLifecycle persistOptions={persistOptions} />
-        {children}
-      </Toaster>
+      {/* "user": com "reduzir movimento" ligado no sistema, as animações do Motion só
+          trocam opacidade/cor (sem deslocar, girar ou mudar de escala). */}
+      <MotionConfig reducedMotion="user">
+        <Toaster>
+          <SyncLifecycle persistOptions={persistOptions} />
+          {children}
+        </Toaster>
+      </MotionConfig>
       <ReactQueryDevtools initialIsOpen={false} />
     </PersistQueryClientProvider>
   )

@@ -1,7 +1,9 @@
 'use client'
 
 import { Check, Lock, Monitor } from 'lucide-react'
+import { motion } from 'motion/react'
 
+import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/utils'
 import {
   ACCENTS,
@@ -13,6 +15,9 @@ import {
 } from '../catalog'
 import { useAppearance } from '../hooks'
 import ProBadge from './ProBadge'
+
+/** Mola dos anéis de seleção que deslizam de uma opção para a outra (layoutId). */
+const SLIDE = { type: 'spring', stiffness: 520, damping: 38 } as const
 
 /** Seção "Aparência" das configurações, no estilo dos temas do Discord. */
 export default function AppearanceSettings({ isPro }: { isPro: boolean }) {
@@ -86,25 +91,31 @@ export default function AppearanceSettings({ isPro }: { isPro: boolean }) {
               aria-label={a.name}
               title={a.name}
               onClick={() => update({ accent: a.id })}
-              className={cn(
-                'inline-flex size-8 items-center justify-center rounded-full border-2 transition-transform hover:scale-105',
-                appearance.accent === a.id ? 'border-foreground' : 'border-transparent'
-              )}
+              className="group relative inline-flex size-8 items-center justify-center rounded-full"
             >
-              {a.hex ? (
-                <span className="size-6 rounded-full" style={{ background: a.hex }} />
-              ) : (
-                <span className="size-6 rounded-full bg-[conic-gradient(from_180deg,#c2632b,#4c79c9,#3a9a63,#855dbf,#d14c36,#c2632b)] opacity-70" />
-              )}
+              {appearance.accent === a.id && <SelectionRing id="accent-ring" />}
+              <motion.span
+                className={cn(
+                  'size-6 rounded-full',
+                  !a.hex && 'bg-[conic-gradient(from_180deg,#c2632b,#4c79c9,#3a9a63,#855dbf,#d14c36,#c2632b)] opacity-70'
+                )}
+                style={a.hex ? { background: a.hex } : undefined}
+                initial={false}
+                animate={{ scale: appearance.accent === a.id ? 0.82 : 1 }}
+                whileHover={{ scale: appearance.accent === a.id ? 0.88 : 1.12 }}
+                whileTap={{ scale: 0.75 }}
+                transition={{ type: 'spring', stiffness: 600, damping: 20 }}
+              />
             </button>
           ))}
           <label
             title="Cor personalizada (Pro)"
             className={cn(
               'relative inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border-2 pr-2.5 pl-1 text-xs text-muted-foreground',
-              appearance.accent === 'custom' ? 'border-foreground' : 'border-border'
+              appearance.accent === 'custom' ? 'border-transparent' : 'border-border'
             )}
           >
+            {appearance.accent === 'custom' && <SelectionRing id="accent-ring" inset="-inset-[2px]" />}
             <span className="size-6 rounded-full border border-border" style={{ background: appearance.customAccent }} />
             Personalizada
             {!isPro && <Lock size={11} />}
@@ -147,13 +158,21 @@ export default function AppearanceSettings({ isPro }: { isPro: boolean }) {
                 aria-checked={saved.editorFont === f.id}
                 onClick={() => update({ editorFont: f.id as Appearance['editorFont'] })}
                 className={cn(
-                  'rounded-md px-2 py-1.5 text-xs transition-colors',
-                  saved.editorFont === f.id ? 'bg-background text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'
+                  'relative rounded-md px-2 py-1.5 text-xs transition-colors',
+                  saved.editorFont === f.id ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'
                 )}
                 style={{ fontFamily: f.css }}
               >
-                <span className="block text-base leading-none">Aa</span>
-                {f.name}
+                {saved.editorFont === f.id && (
+                  <motion.span
+                    layoutId="font-pill"
+                    transition={SLIDE}
+                    className="absolute inset-0 rounded-md bg-background shadow-xs"
+                    style={{ borderRadius: 6 }}
+                  />
+                )}
+                <span className="relative block text-base leading-none">Aa</span>
+                <span className="relative">{f.name}</span>
               </button>
             ))}
           </div>
@@ -164,12 +183,7 @@ export default function AppearanceSettings({ isPro }: { isPro: boolean }) {
           <span className="block text-sm text-foreground">Comemorar ao concluir tarefas</span>
           <span className="block text-xs text-muted-foreground">Um confete rápido quando uma tarefa vai para “concluída”.</span>
         </span>
-        <input
-          type="checkbox"
-          checked={saved.celebrate}
-          onChange={(e) => update({ celebrate: e.target.checked })}
-          className="size-4 shrink-0 accent-primary"
-        />
+        <Switch checked={saved.celebrate} onCheckedChange={(celebrate) => update({ celebrate })} />
       </label>
     </div>
   )
@@ -197,25 +211,54 @@ function ThemeTile({
       onClick={onSelect}
       className="group flex flex-col items-center gap-1.5 text-xs text-muted-foreground"
     >
-      <span
+      <motion.span
+        whileHover={{ y: -2 }}
+        whileTap={{ scale: 0.96 }}
         className={cn(
           'relative block h-14 w-full rounded-lg border-2 p-0.5 transition-colors',
-          selected ? 'border-primary' : 'border-border group-hover:border-muted-foreground/50'
+          selected ? 'border-transparent' : 'border-border group-hover:border-muted-foreground/50'
         )}
       >
         {preview}
         {selected && (
-          <span className="absolute -top-1.5 -right-1.5 inline-flex size-4 items-center justify-center rounded-full bg-primary text-primary-foreground">
+          <motion.span
+            layoutId="theme-ring"
+            transition={SLIDE}
+            aria-hidden="true"
+            className="pointer-events-none absolute -inset-[2px] rounded-lg border-2 border-primary"
+            style={{ borderRadius: 8 }}
+          />
+        )}
+        {selected && (
+          <motion.span
+            initial={{ scale: 0, rotate: -45 }}
+            animate={{ scale: 1, rotate: 0 }}
+            transition={{ type: 'spring', stiffness: 500, damping: 18, delay: 0.08 }}
+            className="absolute -top-1.5 -right-1.5 inline-flex size-4 items-center justify-center rounded-full bg-primary text-primary-foreground"
+          >
             <Check size={10} strokeWidth={3} />
-          </span>
+          </motion.span>
         )}
         {locked && !selected && (
           <span className="absolute right-1 bottom-1 inline-flex size-4 items-center justify-center rounded-full bg-black/45 text-white">
             <Lock size={9} />
           </span>
         )}
-      </span>
+      </motion.span>
       <span className={cn(selected && 'font-medium text-foreground')}>{label}</span>
     </button>
+  )
+}
+
+/** Anel que marca a opção escolhida e desliza até a nova quando ela muda. */
+function SelectionRing({ id, inset = 'inset-0' }: { id: string; inset?: string }) {
+  return (
+    <motion.span
+      layoutId={id}
+      transition={SLIDE}
+      aria-hidden="true"
+      className={cn('pointer-events-none absolute rounded-full border-2 border-foreground', inset)}
+      style={{ borderRadius: 999 }}
+    />
   )
 }

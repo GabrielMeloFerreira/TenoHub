@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { Hash, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
 
 import { confirmAction } from '@/components/ui/confirm-dialog'
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@/components/ui/menu'
 import { cn } from '@/lib/utils'
 import type { Tag } from '../types'
@@ -62,6 +63,8 @@ export default function TagList({ tags, counts, selectedId, onSelect, onRename, 
 
       {tags.map((tag) => (
         <div key={tag.id}>
+          <ContextMenu>
+          <ContextMenuTrigger>
           <div
             className={cn(
               'group flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-muted',
@@ -127,6 +130,23 @@ export default function TagList({ tags, counts, selectedId, onSelect, onRename, 
               </MenuContent>
             </Menu>
           </div>
+          </ContextMenuTrigger>
+          <ContextMenuContent>
+            <MenuItem onClick={() => onSelect(tag.id)}>
+              <Hash />
+              Ver notas com a tag
+            </MenuItem>
+            <MenuItem onClick={() => startRename(tag)}>
+              <Pencil />
+              Renomear
+            </MenuItem>
+            <MenuSeparator />
+            <MenuItem destructive onClick={() => handleDelete(tag)}>
+              <Trash2 />
+              Excluir tag
+            </MenuItem>
+          </ContextMenuContent>
+          </ContextMenu>
           {renamingId === tag.id && error && (
             <p role="alert" className="px-2 pb-1 text-xs text-destructive">
               {error}

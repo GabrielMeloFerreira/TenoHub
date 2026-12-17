@@ -8,7 +8,9 @@ import {
 } from '@atlaskit/pragmatic-drag-and-drop/element/adapter'
 import { MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react'
 
+import { ColorDot, ColorSelectionRing } from '@/components/ui/color-dot'
 import { confirmAction } from '@/components/ui/confirm-dialog'
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from '@/components/ui/menu'
 import { cn } from '@/lib/utils'
 import { FOLDER_COLORS, colorClass, folderColorLabel, type FolderColor } from '../colors'
@@ -195,7 +197,49 @@ const FolderRow = memo(function FolderRow({
     )
   }, [folder.id])
 
+  // Os mesmos itens no menu "…" e no botão direito.
+  const menuItems = (
+    <>
+          <MenuItem
+            onClick={() => {
+              setDraft(folder.name)
+              onStartRename()
+            }}
+          >
+            <Pencil />
+            Renomear
+          </MenuItem>
+          <MenuSeparator />
+          <MenuLabel>Cor</MenuLabel>
+          <div className="grid grid-cols-8 gap-1 px-2 py-1.5">
+            {FOLDER_COLORS.map((color) => (
+              <MenuItem
+                key={color}
+                aria-label={folderColorLabel[color]}
+                title={folderColorLabel[color]}
+                // Fica aberto: dá para experimentar as cores e ver a pasta mudar.
+                closeOnClick={false}
+                onClick={() => onSetColor(color)}
+                className="justify-center p-1"
+              >
+                <span className="relative inline-flex size-4 items-center justify-center">
+                  {folder.color === color && <ColorSelectionRing id={`folder-color-${folder.id}`} />}
+                  <span className={cn('size-3 rounded-full transition-transform duration-150 hover:scale-125 active:scale-90', colorClass(color))} />
+                </span>
+              </MenuItem>
+            ))}
+          </div>
+          <MenuSeparator />
+          <MenuItem destructive onClick={onDelete}>
+            <Trash2 />
+            Excluir pasta
+          </MenuItem>
+    </>
+  )
+
   return (
+    <ContextMenu>
+    <ContextMenuTrigger>
     <div
       ref={ref}
       className={cn(
@@ -206,7 +250,7 @@ const FolderRow = memo(function FolderRow({
         dropState === 'folder' && 'shadow-[inset_0_2px_0_0_var(--color-primary)]'
       )}
     >
-      <span className={cn('size-2 shrink-0 rounded-full', colorClass(folder.color))} />
+      <ColorDot color={colorClass(folder.color)} />
 
       {isRenaming ? (
         <input
@@ -258,44 +302,11 @@ const FolderRow = memo(function FolderRow({
         >
           <MoreHorizontal size={14} />
         </MenuTrigger>
-        <MenuContent>
-          <MenuItem
-            onClick={() => {
-              setDraft(folder.name)
-              onStartRename()
-            }}
-          >
-            <Pencil />
-            Renomear
-          </MenuItem>
-          <MenuSeparator />
-          <MenuLabel>Cor</MenuLabel>
-          <div className="grid grid-cols-8 gap-1 px-2 py-1.5">
-            {FOLDER_COLORS.map((color) => (
-              <MenuItem
-                key={color}
-                aria-label={folderColorLabel[color]}
-                title={folderColorLabel[color]}
-                onClick={() => onSetColor(color)}
-                className="justify-center p-1"
-              >
-                <span
-                  className={cn(
-                    'size-3 rounded-full',
-                    colorClass(color),
-                    folder.color === color && 'ring-2 ring-foreground/70 ring-offset-1 ring-offset-popover'
-                  )}
-                />
-              </MenuItem>
-            ))}
-          </div>
-          <MenuSeparator />
-          <MenuItem destructive onClick={onDelete}>
-            <Trash2 />
-            Excluir pasta
-          </MenuItem>
-        </MenuContent>
+        <MenuContent>{menuItems}</MenuContent>
       </Menu>
     </div>
+    </ContextMenuTrigger>
+    <ContextMenuContent>{menuItems}</ContextMenuContent>
+    </ContextMenu>
   )
 })

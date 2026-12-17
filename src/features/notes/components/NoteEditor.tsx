@@ -52,6 +52,8 @@ export interface NoteEditorProps {
   onCreateNote?: () => void
   /** Conteúdo extra no topo da nota (ex.: tempo do foco no celular). */
   topBarExtra?: React.ReactNode
+  /** Botão das tarefas da nota (no topo, junto do lembrete). */
+  tasksButton?: React.ReactNode
   emptyText?: string
 }
 
@@ -79,6 +81,7 @@ export default function NoteEditor({
   onBack,
   onCreateNote,
   topBarExtra,
+  tasksButton,
   emptyText = 'Selecione uma nota ou crie uma nova.',
 }: NoteEditorProps) {
   const mod = useIsMac() ? '⌘' : 'Ctrl'
@@ -236,6 +239,7 @@ export default function NoteEditor({
         }}
         onBack={onBack}
         extra={topBarExtra}
+        tasksButton={tasksButton}
       />
 
       <ToolBar editor={editor} />

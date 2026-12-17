@@ -228,9 +228,16 @@ html[data-editor-font='mono'] .ProseMirror {
   background: transparent;
   cursor: pointer;
   position: relative;
+  /* Ao marcar: a caixa "pula" (a curva passa de 1) e o check cresce. Transições, não
+     animações: nada se mexe quando a nota abre com itens já marcados. */
   transition:
-    background-color 0.12s ease,
-    border-color 0.12s ease;
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    scale 0.3s cubic-bezier(0.34, 1.8, 0.64, 1);
+}
+
+.ProseMirror ul[data-type='taskList'] li > label input[type='checkbox']:active {
+  scale: 0.85;
 }
 
 .ProseMirror ul[data-type='taskList'] li > label input[type='checkbox']:hover {
@@ -242,7 +249,7 @@ html[data-editor-font='mono'] .ProseMirror {
   border-color: var(--color-primary);
 }
 
-.ProseMirror ul[data-type='taskList'] li > label input[type='checkbox']:checked::after {
+.ProseMirror ul[data-type='taskList'] li > label input[type='checkbox']::after {
   content: '';
   position: absolute;
   left: 0.22rem;
@@ -251,7 +258,12 @@ html[data-editor-font='mono'] .ProseMirror {
   height: 0.5rem;
   border: solid var(--color-primary-foreground);
   border-width: 0 1.5px 1.5px 0;
-  transform: rotate(45deg);
+  transform: rotate(45deg) scale(0);
+  transition: transform 0.25s cubic-bezier(0.34, 1.8, 0.64, 1);
+}
+
+.ProseMirror ul[data-type='taskList'] li > label input[type='checkbox']:checked::after {
+  transform: rotate(45deg) scale(1);
 }
 
 .ProseMirror ul[data-type='taskList'] li > div {
@@ -260,10 +272,25 @@ html[data-editor-font='mono'] .ProseMirror {
   line-height: 1.65;
 }
 
-.ProseMirror ul[data-type='taskList'] li[data-checked='true'] > div {
+.ProseMirror ul[data-type='taskList'] li > div {
   text-decoration: line-through;
   text-decoration-thickness: 1px;
+  text-decoration-color: transparent;
+  transition:
+    color 0.3s ease,
+    text-decoration-color 0.3s ease;
+}
+
+.ProseMirror ul[data-type='taskList'] li[data-checked='true'] > div {
+  text-decoration-color: currentColor;
   color: var(--color-muted-foreground);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ProseMirror ul[data-type='taskList'] li > label input[type='checkbox'],
+  .ProseMirror ul[data-type='taskList'] li > label input[type='checkbox']::after {
+    transition: none;
+  }
 }
 
 /* Highlight dentro de task concluída continua legível. */
