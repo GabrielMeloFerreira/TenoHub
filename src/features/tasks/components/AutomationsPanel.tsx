@@ -3,6 +3,8 @@
 import { useMemo, useState } from 'react'
 import { ArrowRight, Plus, Trash2, TriangleAlert, Zap } from 'lucide-react'
 
+import { NativeSelect } from '@/components/ui/native-select'
+import { Switch as AppSwitch } from '@/components/ui/switch'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import ProBadge from '@/features/appearance/components/ProBadge'
 import { cn } from '@/lib/utils'
@@ -253,31 +255,31 @@ function Builder({
       <div className="flex flex-col gap-3">
         <label className="flex flex-col gap-1.5">
           <span className="text-xs font-medium text-muted-foreground">Quando…</span>
-          <select value={triggerType} onChange={(e) => setTriggerType(e.target.value as TriggerType)} className={selectClass}>
+          <NativeSelect wrapperClassName="w-full" value={triggerType} onChange={(e) => setTriggerType(e.target.value as TriggerType)} className={selectClass}>
             {TRIGGERS.map((t) => (
               <option key={t.type} value={t.type}>
                 {t.label}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
         {triggerType === 'moved_to_column' && (
-          <select aria-label="Coluna do gatilho" value={triggerColumn} onChange={(e) => setTriggerColumn(e.target.value)} className={selectClass}>
+          <NativeSelect wrapperClassName="w-full" aria-label="Coluna do gatilho" value={triggerColumn} onChange={(e) => setTriggerColumn(e.target.value)} className={selectClass}>
             {columns.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         )}
         {triggerType === 'priority_set' && (
-          <select aria-label="Prioridade do gatilho" value={triggerPriority} onChange={(e) => setTriggerPriority(Number(e.target.value))} className={selectClass}>
+          <NativeSelect wrapperClassName="w-full" aria-label="Prioridade do gatilho" value={triggerPriority} onChange={(e) => setTriggerPriority(Number(e.target.value))} className={selectClass}>
             {PRIORITIES.map((p) => (
               <option key={p.value} value={p.value}>
                 {p.label}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         )}
 
         <div className="flex items-center gap-2 py-1 text-muted-foreground">
@@ -288,40 +290,40 @@ function Builder({
 
         <label className="flex flex-col gap-1.5">
           <span className="text-xs font-medium text-muted-foreground">Então…</span>
-          <select value={actionType} onChange={(e) => setActionType(e.target.value as ActionType)} className={selectClass}>
+          <NativeSelect wrapperClassName="w-full" value={actionType} onChange={(e) => setActionType(e.target.value as ActionType)} className={selectClass}>
             {ACTIONS.map((a) => (
               <option key={a.type} value={a.type}>
                 {a.label}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
         {actionType === 'move_to_column' && (
-          <select aria-label="Coluna de destino" value={actionColumn} onChange={(e) => setActionColumn(e.target.value)} className={selectClass}>
+          <NativeSelect wrapperClassName="w-full" aria-label="Coluna de destino" value={actionColumn} onChange={(e) => setActionColumn(e.target.value)} className={selectClass}>
             {columns.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         )}
         {actionType === 'set_priority' && (
-          <select aria-label="Prioridade" value={actionPriority} onChange={(e) => setActionPriority(Number(e.target.value))} className={selectClass}>
+          <NativeSelect wrapperClassName="w-full" aria-label="Prioridade" value={actionPriority} onChange={(e) => setActionPriority(Number(e.target.value))} className={selectClass}>
             {[{ value: 0, label: 'Sem prioridade' }, ...PRIORITIES].map((p) => (
               <option key={p.value} value={p.value}>
                 {p.label}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         )}
         {actionType === 'set_due_if_empty' && (
-          <select aria-label="Prazo" value={actionDays} onChange={(e) => setActionDays(Number(e.target.value))} className={selectClass}>
+          <NativeSelect wrapperClassName="w-full" aria-label="Prazo" value={actionDays} onChange={(e) => setActionDays(Number(e.target.value))} className={selectClass}>
             {DUE_DAYS.map((d) => (
               <option key={d.value} value={d.value}>
                 {d.label}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         )}
 
         <button
@@ -339,6 +341,7 @@ function Builder({
   )
 }
 
+/** Interruptor animado do app, com o recuo que o layout deste painel usa. */
 function Switch({
   checked,
   disabled,
@@ -350,25 +353,5 @@ function Switch({
   label: string
   onChange: (value: boolean) => void
 }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      disabled={disabled}
-      onClick={() => onChange(!checked)}
-      className={cn(
-        'relative mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors disabled:opacity-40',
-        checked ? 'bg-primary' : 'bg-muted-foreground/30'
-      )}
-    >
-      <span
-        className={cn(
-          'inline-block size-4 rounded-full bg-white shadow transition-transform',
-          checked ? 'translate-x-4.5' : 'translate-x-0.5'
-        )}
-      />
-    </button>
-  )
+  return <AppSwitch checked={checked} disabled={disabled} aria-label={label} onCheckedChange={onChange} className="mt-0.5" />
 }

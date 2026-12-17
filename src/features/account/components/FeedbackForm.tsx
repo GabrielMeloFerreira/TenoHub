@@ -3,6 +3,7 @@
 import { useState, useTransition } from 'react'
 import { Bug, CheckCircle2, Heart, Lightbulb, MessageSquare, Send } from 'lucide-react'
 
+import { Checkbox } from '@/components/ui/checkbox'
 import { newId } from '@/lib/id'
 import { cn } from '@/lib/utils'
 import { useUiStore } from '@/stores/ui-store'
@@ -112,12 +113,7 @@ export default function FeedbackForm() {
       </label>
 
       <label className="flex cursor-pointer items-center gap-2 text-sm text-foreground">
-        <input
-          type="checkbox"
-          checked={allowContact}
-          onChange={(e) => setAllowContact(e.target.checked)}
-          className="size-4 accent-[var(--primary)]"
-        />
+        <Checkbox checked={allowContact} onCheckedChange={setAllowContact} />
         Pode me responder por e-mail
       </label>
 

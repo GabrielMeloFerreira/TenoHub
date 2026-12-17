@@ -2,6 +2,7 @@
 
 import { ChevronDown } from 'lucide-react'
 
+import { NativeSelect } from '@/components/ui/native-select'
 import { cn } from '@/lib/utils'
 import type { FolderWithCount } from '../types'
 
@@ -49,10 +50,11 @@ export default function FolderPicker({
   }
 
   return (
-    <select
+    <NativeSelect
+      compact
       value={value ?? ''}
       onChange={(e) => onChange(e.target.value || null)}
-      className="rounded-md border border-border bg-background px-2 py-1 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:border-ring"
+      className="rounded-md border border-border bg-background py-1 pl-2 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:border-ring"
       aria-label="Pasta da nota"
     >
       <option value="">Sem pasta</option>
@@ -61,6 +63,6 @@ export default function FolderPicker({
           {folder.name}
         </option>
       ))}
-    </select>
+    </NativeSelect>
   )
 }

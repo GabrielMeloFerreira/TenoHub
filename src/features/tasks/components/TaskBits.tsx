@@ -1,7 +1,10 @@
 'use client'
 
-import { useLayoutEffect, useRef } from 'react'
-import { BellRing, Check, Flag } from 'lucide-react'
+import { useLayoutEffect } from 'react'
+import { motion, useAnimate, useReducedMotion } from 'motion/react'
+import { BellRing, Flag } from 'lucide-react'
+
+import { CHECK_PATH } from '@/components/ui/checkbox'
 
 import { formatReminderTime, isReminderPending } from '@/features/reminders/model'
 import { useHydrated } from '@/lib/use-hydrated'
@@ -71,6 +74,19 @@ export function DueChip({ task, className }: { task: Pick<Task, 'dueAt' | 'statu
  */
 const justCompleted = new Set<string>()
 
+const FILL_SPRING = { type: 'spring', stiffness: 520, damping: 24 } as const
+/** Faíscas da comemoração: ângulo (graus) e cor. */
+const SPARKS = [
+  { angle: -90, color: 'bg-emerald-400' },
+  { angle: -45, color: 'bg-amber-400' },
+  { angle: 0, color: 'bg-sky-400' },
+  { angle: 45, color: 'bg-pink-400' },
+  { angle: 90, color: 'bg-emerald-400' },
+  { angle: 135, color: 'bg-violet-400' },
+  { angle: 180, color: 'bg-amber-400' },
+  { angle: 225, color: 'bg-sky-400' },
+]
+
 export function TaskCheckbox({
   task,
   onToggle,
@@ -82,28 +98,35 @@ export function TaskCheckbox({
   size?: 'sm' | 'md'
 }) {
   const done = task.status === 'done'
-  const ref = useRef<HTMLButtonElement | null>(null)
+  const [scope, animate] = useAnimate<HTMLButtonElement>()
+  const reduceMotion = useReducedMotion()
 
-  // "Pop" do círculo ao concluir. Imperativo (Web Animations): não depende de estado do
-  // React e funciona mesmo se este checkbox acabou de ser montado em outro grupo.
+  // Comemoração ao concluir: o círculo dá um "pop", um anel se expande e faíscas
+  // coloridas saem em volta. Imperativo: funciona também quando este checkbox acabou de
+  // ser montado em outro grupo (a tarefa mudou para "Concluída").
   useLayoutEffect(() => {
-    const el = ref.current
-    if (!done || !el || !justCompleted.delete(task.id)) return
-    if (typeof el.animate !== 'function') return
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    el.animate(
-      [{ transform: 'scale(0.6)' }, { transform: 'scale(1.2)', offset: 0.6 }, { transform: 'scale(1)' }],
-      { duration: 380, easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)' }
-    )
-    el.animate(
-      [{ boxShadow: '0 0 0 0 rgb(16 185 129 / 0.45)' }, { boxShadow: '0 0 0 8px rgb(16 185 129 / 0)' }],
-      { duration: 520, easing: 'ease-out' }
-    )
-  }, [done, task.id])
+    const root = scope.current
+    if (!done || !root || !justCompleted.delete(task.id) || reduceMotion) return
+    const bounce = [0.34, 1.56, 0.64, 1] as const
+    void animate(root, { scale: [0.6, 1.25, 1] }, { duration: 0.45, ease: bounce })
+    void animate('[data-fill]', { scale: [0, 1], opacity: [1, 1] }, { duration: 0.3, ease: 'easeOut' })
+    void animate('[data-check]', { pathLength: [0, 1], opacity: [1, 1] }, { duration: 0.3, delay: 0.1, ease: 'easeOut' })
+    void animate('[data-ring]', { scale: [0.8, 2.4], opacity: [0.55, 0] }, { duration: 0.6, ease: 'easeOut' })
+    const sparks = root.querySelectorAll<HTMLElement>('[data-spark]')
+    sparks.forEach((el, i) => {
+      const rad = (SPARKS[i].angle * Math.PI) / 180
+      const dist = 15 + (i % 2) * 5
+      void animate(
+        el,
+        { x: [0, Math.cos(rad) * dist], y: [0, Math.sin(rad) * dist], scale: [1.2, 0], opacity: [1, 0] },
+        { duration: 0.55, delay: 0.05, ease: [0.2, 0.8, 0.4, 1] }
+      )
+    })
+  }, [done, task.id, animate, scope, reduceMotion])
 
   return (
-    <button
-      ref={ref}
+    <motion.button
+      ref={scope}
       type="button"
       role="checkbox"
       aria-checked={done}
@@ -114,22 +137,47 @@ export function TaskCheckbox({
         const r = e.currentTarget.getBoundingClientRect()
         onToggle({ x: r.left + r.width / 2, y: r.top + r.height / 2 })
       }}
+      whileHover={{ scale: 1.1 }}
+      whileTap={{ scale: 0.82 }}
       className={cn(
-        'inline-flex shrink-0 items-center justify-center rounded-full border transition-[background-color,border-color] duration-200',
+        'relative inline-flex shrink-0 items-center justify-center rounded-full border-[1.5px] transition-[border-color,background-color] duration-200',
         size === 'sm' ? 'size-4' : 'size-[18px]',
-        done
-          ? 'border-emerald-500 bg-emerald-500 text-white'
-          : 'border-muted-foreground/50 hover:border-emerald-500 hover:bg-emerald-500/10'
+        done ? 'border-transparent' : 'border-muted-foreground/50 hover:border-emerald-500 hover:bg-emerald-500/10'
       )}
     >
-      {done && (
-        <Check
-          size={size === 'sm' ? 10 : 12}
-          strokeWidth={3}
-          className="[&_path]:animate-[draw-check_260ms_ease-out_80ms_backwards] [&_path]:[stroke-dasharray:24] [&_path]:[stroke-dashoffset:0]"
+      {/* Anel e faíscas (só aparecem na comemoração). */}
+      <span data-ring aria-hidden="true" className="pointer-events-none absolute inset-0 rounded-full border-2 border-emerald-400 opacity-0" />
+      {SPARKS.map((spark, i) => (
+        <span
+          key={i}
+          data-spark
+          aria-hidden="true"
+          className={cn('pointer-events-none absolute top-1/2 left-1/2 -mt-[2px] -ml-[2px] size-1 rounded-full opacity-0', spark.color)}
         />
-      )}
-    </button>
+      ))}
+      <motion.span
+        data-fill
+        aria-hidden="true"
+        className="absolute -inset-[1.5px] rounded-full bg-emerald-500"
+        initial={false}
+        animate={{ scale: done ? 1 : 0, opacity: done ? 1 : 0 }}
+        transition={FILL_SPRING}
+      />
+      <svg viewBox="0 0 24 24" aria-hidden="true" className={cn('relative text-white', size === 'sm' ? 'size-2.5' : 'size-3')}>
+        <motion.path
+          data-check
+          d={CHECK_PATH}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={3.6}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          initial={false}
+          animate={{ pathLength: done ? 1 : 0, opacity: done ? 1 : 0 }}
+          transition={{ duration: done ? 0.28 : 0.12, delay: done ? 0.08 : 0, ease: 'easeOut' }}
+        />
+      </svg>
+    </motion.button>
   )
 }
 
