@@ -148,6 +148,12 @@ export const tasks = pgTable(
     // primeira coluna da categoria do status.
     columnId: uuid('column_id').references(() => taskColumns.id, { onDelete: 'set null' }),
     title: text('title').notNull(),
+    // 'task': tem prazo, atrasa e é concluída. 'event': acontece numa data/hora
+    // (startAt → dueAt), não atrasa nem é concluído, e não aparece na lista/quadro.
+    kind: text('kind').$type<'task' | 'event'>().notNull().default('task'),
+    // Evento de dia inteiro (sem hora): startAt/dueAt ficam ao meio-dia, como os prazos.
+    allDay: boolean('all_day').notNull().default(false),
+    location: text('location').notNull().default(''),
     description: text('description').notNull().default(''),
     checklist: jsonb('checklist').$type<ChecklistItem[]>().notNull().default([]),
     // Soma das sessões de foco (Pomodoro) feitas nesta tarefa.
@@ -180,6 +186,7 @@ export const tasks = pgTable(
       .on(t.remindAt)
       .where(sql`${t.remindAt} is not null and ${t.deletedAt} is null`),
     check('tasks_status_check', sql`${t.status} in ('todo', 'doing', 'done')`),
+    check('tasks_kind_check', sql`${t.kind} in ('task', 'event')`),
     check('tasks_priority_check', sql`${t.priority} between 0 and 4`),
   ]
 )

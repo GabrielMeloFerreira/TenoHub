@@ -28,7 +28,7 @@ const EMPTY: Task[] = []
 const NO_COLUMNS: TaskColumn[] = []
 const NO_RULES: Automation[] = []
 
-export type NewTaskInput = TaskPatch & { title: string }
+export type NewTaskInput = TaskPatch & { title: string; kind?: Task['kind'] }
 
 const automatable = (t: Task): AutomatableTask => ({
   columnId: t.columnId,
@@ -55,7 +55,7 @@ export function celebrateDone(origin?: { x: number; y: number }) {
 export function useTasks(initial?: { tasks?: Task[]; columns?: TaskColumn[]; automations?: Automation[] }) {
   const qc = useQueryClient()
 
-  const { data: tasks = EMPTY } = useQuery({
+  const { data: items = EMPTY } = useQuery({
     queryKey: queryKeys.tasks.list(),
     queryFn: ({ signal }) => fetchTasks(qc, signal),
     initialData: initial?.tasks,
@@ -68,6 +68,9 @@ export function useTasks(initial?: { tasks?: Task[]; columns?: TaskColumn[]; aut
     initialDataUpdatedAt: 0,
   })
   const columns = useMemo(() => [...rawColumns].sort((a, b) => a.position - b.position), [rawColumns])
+  // Tarefas e eventos vêm da mesma tabela. `kind` ausente (cache antigo) = tarefa.
+  const tasks = useMemo(() => items.filter((t) => t.kind !== 'event'), [items])
+  const events = useMemo(() => items.filter((t) => t.kind === 'event'), [items])
   const { data: automations = NO_RULES } = useQuery({
     queryKey: queryKeys.tasks.automations(),
     queryFn: ({ signal }) => fetchAutomations(qc, signal),
@@ -75,10 +78,46 @@ export function useTasks(initial?: { tasks?: Task[]; columns?: TaskColumn[]; aut
     initialDataUpdatedAt: 0,
   })
 
+  /** Evento: sem coluna, status ou automações. */
+  const createEvent = useCallback(
+    (input: NewTaskInput, title: string) => {
+      const now = new Date()
+      const event: Task = {
+        id: newId(),
+        userId: '',
+        noteId: input.noteId ?? null,
+        columnId: null,
+        title: title.slice(0, 500),
+        description: input.description ?? '',
+        checklist: [],
+        focusMinutes: 0,
+        status: 'todo',
+        priority: 0,
+        sortOrder: 0,
+        startAt: input.startAt ?? now,
+        dueAt: input.dueAt ?? input.startAt ?? now,
+        remindAt: input.remindAt ?? null,
+        remindedAt: null,
+        completedAt: null,
+        createdAt: now,
+        updatedAt: now,
+        deletedAt: null,
+        changedAt: now,
+        kind: 'event',
+        allDay: input.allDay ?? false,
+        location: input.location ?? '',
+      }
+      mutate(qc, mutationKeys.tasks.create, event)
+      return event.id
+    },
+    [qc]
+  )
+
   const createTask = useCallback(
     (input: NewTaskInput) => {
       const title = input.title.trim()
       if (!title) return null
+      if (input.kind === 'event') return createEvent(input, title)
       const currentTasks = qc.getQueryData<Task[]>(queryKeys.tasks.list()) ?? []
       const cols = qc.getQueryData<TaskColumn[]>(queryKeys.tasks.columns()) ?? []
       const rules = qc.getQueryData<Automation[]>(queryKeys.tasks.automations()) ?? []
@@ -108,6 +147,9 @@ export function useTasks(initial?: { tasks?: Task[]; columns?: TaskColumn[]; aut
         updatedAt: now,
         deletedAt: null,
         changedAt: now,
+        kind: 'task',
+        allDay: false,
+        location: '',
       }
       const { patch, applied } = runAutomations(null, automatable(task), rules, cols)
       task = applyTaskPatch(task, normalizeTaskPatch(task, patch, cols))
@@ -117,8 +159,9 @@ export function useTasks(initial?: { tasks?: Task[]; columns?: TaskColumn[]; aut
       announce(applied, cols)
       return task.id
     },
-    [qc]
+    [qc, createEvent]
   )
+
 
   /** Toda mudança passa pelas automações antes de ir para o servidor (numa escrita só). */
   const updateTask = useCallback(
@@ -129,6 +172,10 @@ export function useTasks(initial?: { tasks?: Task[]; columns?: TaskColumn[]; aut
       const rules = qc.getQueryData<Automation[]>(queryKeys.tasks.automations()) ?? []
 
       const { id, ...rawPatch } = vars
+      if (before.kind === 'event') {
+        mutate(qc, mutationKeys.tasks.update, { id, ...normalizeTaskPatch(before, rawPatch, cols) })
+        return
+      }
       let patch = normalizeTaskPatch(before, rawPatch, cols)
       const after = applyTaskPatch(before, patch)
       const auto = runAutomations(automatable(before), automatable(after), rules, cols)
@@ -208,6 +255,7 @@ export function useTasks(initial?: { tasks?: Task[]; columns?: TaskColumn[]; aut
   return useMemo(
     () => ({
       tasks,
+      events,
       columns,
       automations,
       createTask,
@@ -222,6 +270,7 @@ export function useTasks(initial?: { tasks?: Task[]; columns?: TaskColumn[]; aut
     }),
     [
       tasks,
+      events,
       columns,
       automations,
       createTask,

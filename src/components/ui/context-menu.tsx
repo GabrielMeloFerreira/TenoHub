@@ -25,7 +25,7 @@ function ContextMenuContent({
 }: Omit<ContextMenuPrimitive.Popup.Props, 'className'> & { className?: string }) {
   return (
     <ContextMenuPrimitive.Portal>
-      <ContextMenuPrimitive.Positioner className="z-50 outline-none">
+      <ContextMenuPrimitive.Positioner className="z-[100] outline-none">
         <ContextMenuPrimitive.Popup
           className={cn(
             'min-w-48 origin-(--transform-origin) rounded-md border border-border bg-popover p-1 text-sm text-popover-foreground shadow-lg outline-none',

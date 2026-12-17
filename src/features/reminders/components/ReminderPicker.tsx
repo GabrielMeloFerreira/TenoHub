@@ -3,10 +3,11 @@
 import { useState } from 'react'
 import { Bell, BellOff, BellRing } from 'lucide-react'
 
+import { DatePicker, TimePicker, timeOf, withTime } from '@/components/ui/date-picker'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { notificationPermission, requestNotificationPermission } from '@/lib/notifications'
 import { cn } from '@/lib/utils'
-import { formatReminderTime, fromDateTimeLocal, reminderPresets, toDateTimeLocal } from '../model'
+import { formatReminderTime, reminderPresets } from '../model'
 
 const isFuture = (date: Date) => date.getTime() > Date.now()
 
@@ -26,7 +27,9 @@ interface ReminderPickerProps {
  */
 export default function ReminderPicker({ value, onChange, variant = 'icon', className }: ReminderPickerProps) {
   const [open, setOpen] = useState(false)
-  const [custom, setCustom] = useState('')
+  // Data e hora livres (o dia e a hora são escolhidos separadamente).
+  const [customDay, setCustomDay] = useState<Date>(() => new Date())
+  const [customTime, setCustomTime] = useState('09:00')
   const [error, setError] = useState<string | null>(null)
   // Atalhos calculados ao abrir (não a cada render): "daqui a 1 hora" é a partir de agora.
   const [now, setNow] = useState(() => new Date())
@@ -51,7 +54,9 @@ export default function ReminderPicker({ value, onChange, variant = 'icon', clas
         if (next) {
           const current = new Date()
           setNow(current)
-          setCustom(toDateTimeLocal(value ?? new Date(current.getTime() + 60 * 60 * 1000)))
+          const initial = value ?? new Date(current.getTime() + 60 * 60 * 1000)
+          setCustomDay(initial)
+          setCustomTime(timeOf(initial))
           setError(null)
         }
         setOpen(next)
@@ -98,31 +103,32 @@ export default function ReminderPicker({ value, onChange, variant = 'icon', clas
           ))}
         </div>
 
-        <form
-          className="mt-2 flex flex-col gap-1.5 border-t border-border px-2 pt-2.5"
-          onSubmit={(e) => {
-            e.preventDefault()
-            const date = fromDateTimeLocal(custom)
-            if (!date) setError('Data inválida.')
-            else choose(date)
-          }}
-        >
-          <label htmlFor="reminder-custom" className="text-xs text-muted-foreground">
-            Data e hora
-          </label>
-          <div className="flex gap-1.5">
-            <input
-              id="reminder-custom"
-              type="datetime-local"
-              value={custom}
-              onChange={(e) => {
-                setCustom(e.target.value)
+        <div className="mt-2 flex flex-col gap-1.5 border-t border-border px-2 pt-2.5">
+          <span className="text-xs text-muted-foreground">Data e hora</span>
+          <div className="flex items-center gap-1.5">
+            <DatePicker
+              variant="chip"
+              clearable={false}
+              aria-label="Dia do lembrete"
+              value={customDay}
+              onChange={(date) => {
+                if (date) setCustomDay(date)
                 setError(null)
               }}
-              className="min-w-0 flex-1 rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground outline-none focus-visible:border-ring [color-scheme:light] dark:[color-scheme:dark]"
+              className="min-w-0 flex-1"
+            />
+            <TimePicker
+              variant="chip"
+              aria-label="Hora do lembrete"
+              value={customTime}
+              onChange={(time) => {
+                setCustomTime(time)
+                setError(null)
+              }}
             />
             <button
-              type="submit"
+              type="button"
+              onClick={() => choose(withTime(customDay, customTime))}
               className="rounded-md bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground transition-[opacity,scale] hover:opacity-90 active:scale-95"
             >
               Salvar
@@ -133,7 +139,7 @@ export default function ReminderPicker({ value, onChange, variant = 'icon', clas
               {error}
             </p>
           )}
-        </form>
+        </div>
 
         {blocked && (
           <p className="mx-2 mt-2 rounded-md bg-amber-500/10 px-2 py-1.5 text-[11px] leading-snug text-amber-700 dark:text-amber-400">

@@ -37,6 +37,40 @@ export type AgendaGroup = {
   label: string
   tone: 'overdue' | 'today' | 'default'
   tasks: Task[]
+  /** Eventos do dia (nunca no grupo de atrasadas). */
+  events: Task[]
+}
+
+/* ── Eventos ─────────────────────────────────────────────────────────────── */
+
+/** Dias ("AAAA-MM-DD") que o evento ocupa, do início ao fim (no máximo 62). */
+export function eventDayKeys(event: Pick<Task, 'startAt' | 'dueAt'>): string[] {
+  if (!event.startAt) return []
+  const start = toDate(event.startAt)
+  const end = event.dueAt ? toDate(event.dueAt) : start
+  const span = Math.min(Math.max(dayDiff(start, end), 0), 61)
+  return Array.from({ length: span + 1 }, (_, i) => toDateInputValue(addDays(start, i)))
+}
+
+/** Ordem dos eventos num dia: os de dia inteiro primeiro, depois pela hora. */
+export function compareEvents(a: Task, b: Task): number {
+  return (
+    Number(b.allDay) - Number(a.allDay) ||
+    toDate(a.startAt ?? a.createdAt).getTime() - toDate(b.startAt ?? b.createdAt).getTime()
+  )
+}
+
+/** Patch para mover o evento para `day`, mantendo a hora e a duração. null se já está lá. */
+export function rescheduleEventTo(
+  event: Pick<Task, 'startAt' | 'dueAt'>,
+  day: Date
+): { startAt: Date; dueAt: Date } | null {
+  if (!event.startAt) return null
+  const start = toDate(event.startAt)
+  const shift = dayDiff(start, day)
+  if (shift === 0) return null
+  const move = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + shift, d.getHours(), d.getMinutes())
+  return { startAt: move(start), dueAt: move(event.dueAt ? toDate(event.dueAt) : start) }
 }
 
 const byCreation = (a: Task, b: Task) => toDate(a.createdAt).getTime() - toDate(b.createdAt).getTime()
@@ -46,9 +80,21 @@ const byPriorityThenCreation = (a: Task, b: Task) => b.priority - a.priority || 
  * Agenda do painel "Próximos": atrasadas, depois um grupo por dia com prazo de hoje até
  * `horizonDays` dias à frente. Só tarefas em aberto. Dias sem tarefa não aparecem.
  */
-export function agendaGroups(tasks: Task[], now: Date, horizonDays = 14): AgendaGroup[] {
+export function agendaGroups(tasks: Task[], now: Date, horizonDays = 14, events: Task[] = []): AgendaGroup[] {
   const overdue: Task[] = []
   const byDay = new Map<string, Task[]>()
+  const eventsByDay = new Map<string, Task[]>()
+  for (const event of events) {
+    if (!event.startAt) continue
+    // Evento que já começou mas ainda não acabou aparece hoje; os passados, não.
+    const startDiff = dayDiff(now, event.startAt)
+    const endDiff = dayDiff(now, event.dueAt ?? event.startAt)
+    if (endDiff < 0 || startDiff > horizonDays) continue
+    const key = toDateInputValue(startDiff < 0 ? now : event.startAt)
+    const list = eventsByDay.get(key) ?? []
+    list.push(event)
+    eventsByDay.set(key, list)
+  }
   for (const task of tasks) {
     if (task.status === 'done' || !task.dueAt) continue
     const diff = dayDiff(now, task.dueAt)
@@ -64,16 +110,18 @@ export function agendaGroups(tasks: Task[], now: Date, horizonDays = 14): Agenda
   const groups: AgendaGroup[] = []
   if (overdue.length) {
     overdue.sort((a, b) => toDate(a.dueAt!).getTime() - toDate(b.dueAt!).getTime() || byCreation(a, b))
-    groups.push({ key: 'overdue', label: 'Atrasadas', tone: 'overdue', tasks: overdue })
+    groups.push({ key: 'overdue', label: 'Atrasadas', tone: 'overdue', tasks: overdue, events: [] })
   }
-  for (const key of [...byDay.keys()].sort()) {
+  const keys = [...new Set([...byDay.keys(), ...eventsByDay.keys()])].sort()
+  for (const key of keys) {
     const day = fromDateInputValue(key)!
     const diff = dayDiff(now, day)
     groups.push({
       key,
       label: diff <= 1 ? formatDue(day, now) : dayLabel(day),
       tone: diff === 0 ? 'today' : 'default',
-      tasks: byDay.get(key)!.sort(byPriorityThenCreation),
+      tasks: (byDay.get(key) ?? []).sort(byPriorityThenCreation),
+      events: (eventsByDay.get(key) ?? []).sort(compareEvents),
     })
   }
   return groups

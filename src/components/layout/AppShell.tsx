@@ -5,6 +5,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import {
   Calendar,
   CheckSquare,
+  Coffee,
   ChartGantt,
   Download,
   FilePlus,
@@ -59,6 +60,8 @@ import CalendarScreen from '@/features/tasks/components/CalendarScreen'
 import NoteTasksButton from '@/features/tasks/components/NoteTasksButton'
 import { TaskActionsProvider, type TaskActions } from '@/features/tasks/components/TaskContextMenu'
 import { NoteActionsProvider, type NoteActions } from '@/features/notes/components/NoteContextMenu'
+import CreateItemDialog, { type CreateKind } from '@/features/tasks/components/CreateItemDialog'
+import EventDetail from '@/features/tasks/components/EventDetail'
 import TaskDetail from '@/features/tasks/components/TaskDetail'
 import TasksView from '@/features/tasks/components/TasksView'
 import { useTasks } from '@/features/tasks/hooks/useTasks'
@@ -67,6 +70,9 @@ import type { Task, TaskColumn } from '@/features/tasks/types'
 import TrashView from '@/features/trash/components/TrashView'
 import { exportAllNotes } from '@/features/notes/export/download'
 import { useReminderNotifier } from '@/features/reminders/useReminderNotifier'
+import GlobalContextMenu, { type GlobalMenuActions } from './GlobalContextMenu'
+import BreakDialog from '@/features/focus/BreakDialog'
+import { openBreak } from '@/features/focus/break'
 import { mutate } from '@/lib/mutate'
 import type { BillingInfo, PlanInfo } from '@/lib/plan'
 import { mutationKeys, queryKeys } from '@/lib/query-keys'
@@ -248,10 +254,20 @@ export default function AppShell({
   // Painel da tarefa: um só para o app todo (abre por cima de Tarefas, Calendário ou de
   // uma nota).
   const openTaskId = useUiStore((s) => s.openTaskId)
-  const openTask = useMemo(
-    () => (openTaskId ? (tasksApi.tasks.find((t) => t.id === openTaskId) ?? null) : null),
-    [openTaskId, tasksApi.tasks]
+  const openItem = useMemo(
+    () =>
+      openTaskId
+        ? (tasksApi.tasks.find((t) => t.id === openTaskId) ?? tasksApi.events.find((t) => t.id === openTaskId) ?? null)
+        : null,
+    [openTaskId, tasksApi.tasks, tasksApi.events]
   )
+  const openTask = openItem?.kind === 'event' ? null : openItem
+  const openEvent = openItem?.kind === 'event' ? openItem : null
+  // Tela de criação de tarefa/evento (calendário, botão direito, …).
+  const [creating, setCreating] = useState<{ kind: CreateKind; date: Date | null } | null>(null)
+  const openCreate = useCallback((kind: CreateKind, date: Date | null = null) => setCreating({ kind, date }), [])
+  // Lembretes de tarefas e de eventos.
+  const remindable = useMemo(() => [...tasksApi.tasks, ...tasksApi.events], [tasksApi.tasks, tasksApi.events])
 
   const tagNamesOf = useCallback(
     (noteId: string) => getTagsForNote(noteId).map((t) => t.name),
@@ -337,9 +353,9 @@ export default function AppShell({
         sortedNotes,
         (folderId) => (folderId ? (folders.find((f) => f.id === folderId)?.name ?? null) : null),
         tagNamesOf,
-        { list: tasksApi.tasks, columns: tasksApi.columns }
+        { list: tasksApi.tasks, columns: tasksApi.columns, events: tasksApi.events }
       ),
-    [sortedNotes, folders, tagNamesOf, tasksApi.tasks, tasksApi.columns]
+    [sortedNotes, folders, tagNamesOf, tasksApi.tasks, tasksApi.columns, tasksApi.events]
   )
 
   /** Abre a tela do Pro (planos e assinatura). */
@@ -405,14 +421,16 @@ export default function AppShell({
         setView('notes')
         handleOpenNote(id)
       } else {
-        setView('tasks')
+        // Evento abre no calendário; tarefa, na tela de tarefas.
+        const isEvent = (qc.getQueryData<Task[]>(queryKeys.tasks.list()) ?? []).some((t) => t.id === id && t.kind === 'event')
+        setView(isEvent ? 'calendar' : 'tasks')
         useUiStore.getState().setOpenTaskId(id)
       }
     },
-    [setView, handleOpenNote]
+    [setView, handleOpenNote, qc]
   )
 
-  useReminderNotifier({ notes, tasks: tasksApi.tasks, onOpen: openReminder })
+  useReminderNotifier({ notes, tasks: remindable, onOpen: openReminder })
 
   /**
    * Endereços que abrem algo no app: atalhos do ícone instalado (?tela=tarefas,
@@ -515,6 +533,7 @@ export default function AppShell({
       { id: 'go-calendar', label: 'Calendário', icon: Calendar, group: 'Ir para', run: () => setView('calendar') },
       { id: 'go-trash', label: 'Lixeira', icon: Trash2, group: 'Ir para', run: () => setView('trash') },
       { id: 'go-settings', label: 'Configurações', icon: Settings, group: 'Ir para', keywords: 'tema aparência conta', run: () => setView('settings') },
+      { id: 'break', label: 'Fazer uma pausa (5 min, com minigame)', icon: Coffee, group: 'Ações', keywords: 'pomodoro descanso intervalo jogo bolhas respirar', run: () => openBreak(5) },
       { id: 'feedback', label: 'Enviar feedback', icon: MessageSquareHeart, group: 'Ações', keywords: 'sugestão bug problema ideia contato suporte', run: () => useUiStore.getState().openSettings('feedback') },
       { id: 'go-pro', label: isPro ? 'Meu plano Pro' : 'Assinar o Tenohub Pro', icon: Sparkles, group: 'Ir para', keywords: 'pro plano assinatura pagamento upgrade premium', run: openPro },
       {
@@ -726,9 +745,9 @@ export default function AppShell({
       content = (
         <CalendarScreen
           tasks={tasksApi.tasks}
-          columns={tasksApi.columns}
+          events={tasksApi.events}
           notes={notes}
-          onCreate={tasksApi.createTask}
+          onRequestCreate={openCreate}
           onUpdate={tasksApi.updateTask}
           onOpenNote={(id) => {
             setView('notes')
@@ -765,6 +784,8 @@ export default function AppShell({
                 onCreateNote={handleCreateNote}
                 className={selectedNote ? 'hidden md:flex' : undefined}
                 width={noteListWidth}
+                // Só com uma nota aberta (sem nota, a lista é o que há para ver).
+                onCollapse={selectedNote && !isMobile ? toggleNoteList : undefined}
               />
               {listHandle}
             </>
@@ -776,6 +797,29 @@ export default function AppShell({
 
   const selectedFolderId = listFilter.kind === 'folder' ? listFilter.id : null
   const selectedTagId = listFilter.kind === 'tag' ? listFilter.id : null
+
+  // Botão direito nas áreas sem menu próprio.
+  const appearanceTheme = appearanceState.saved.theme
+  const globalMenu = useMemo<GlobalMenuActions>(() => {
+    const dark =
+      appearanceTheme === 'system'
+        ? typeof document !== 'undefined' && document.documentElement.classList.contains('dark')
+        : themeById(appearanceTheme).mode === 'dark'
+    return {
+      newNote: handleCreateNote,
+      newTask: () => openCreate('task'),
+      newEvent: () => openCreate('event'),
+      search: () => setPaletteOpen(true),
+      go: (target) => {
+        if (target === 'notes') setListFilter({ kind: 'all' })
+        else setView(target)
+      },
+      sidebarOpen: isMobile ? false : sidebarOpen,
+      toggleSidebar: () => (isMobile ? setOpenMobile(true) : setSidebarOpen(!sidebarOpen)),
+      dark,
+      toggleTheme: () => saveAppearance(qc, { theme: dark ? 'paper' : 'dark' }),
+    }
+  }, [appearanceTheme, handleCreateNote, openCreate, setPaletteOpen, setListFilter, setView, isMobile, sidebarOpen, setOpenMobile, setSidebarOpen, qc])
 
   return (
     <NoteActionsProvider value={noteActions}>
@@ -881,6 +925,28 @@ export default function AppShell({
           handleOpenNote(noteId)
         }}
       />
+      <EventDetail
+        event={openEvent}
+        notes={notes}
+        onClose={() => useUiStore.getState().setOpenTaskId(null)}
+        onUpdate={(id, patch) => tasksApi.updateTask({ id, ...patch })}
+        onDelete={tasksApi.deleteTask}
+        onOpenNote={(noteId) => {
+          useUiStore.getState().setOpenTaskId(null)
+          setView('notes')
+          handleOpenNote(noteId)
+        }}
+      />
+      <CreateItemDialog
+        open={creating !== null}
+        onOpenChange={(open) => !open && setCreating(null)}
+        kind={creating?.kind ?? 'task'}
+        date={creating?.date ?? null}
+        columns={tasksApi.columns}
+        onCreate={tasksApi.createTask}
+      />
+      <GlobalContextMenu actions={globalMenu} />
+      <BreakDialog />
     </TaskActionsProvider>
     </NoteActionsProvider>
   )

@@ -514,3 +514,57 @@ describe.skipIf(!hasTestDb)('colunas, automações e foco (integração)', () =>
     expect((await listTasks(ALICE))[0].focusMinutes).toBe(25)
   })
 })
+
+describe.skipIf(!hasTestDb)('eventos (integração)', () => {
+  beforeEach(async () => {
+    await resetDb()
+    signInAs(ALICE)
+    await ensureDefaultColumns(ALICE, newId)
+  })
+
+  it('evento fica fora do quadro: sem coluna, sem prioridade e nunca concluído', async () => {
+    const id = newId()
+    const startAt = new Date(2026, 11, 20, 14, 30)
+    const dueAt = new Date(2026, 11, 20, 15, 30)
+    expect(
+      await createTask({ id, title: 'Reunião', kind: 'event', startAt, dueAt, location: ' Sala 2 ', priority: 4, status: 'done' })
+    ).toEqual({ ok: true })
+    expect((await listTasks(ALICE))[0]).toMatchObject({
+      kind: 'event',
+      columnId: null,
+      status: 'todo',
+      priority: 0,
+      completedAt: null,
+      location: 'Sala 2',
+      allDay: false,
+    })
+
+    // Mudar status, coluna ou prioridade de um evento não tem efeito; o resto, sim.
+    const [column] = await listTaskColumns(ALICE)
+    expect(await updateTask({ id, status: 'done', columnId: column.id, priority: 3, title: 'Reunião 2' })).toEqual({ ok: true })
+    expect((await listTasks(ALICE))[0]).toMatchObject({ title: 'Reunião 2', status: 'todo', columnId: null, priority: 0, completedAt: null })
+  })
+
+  it('evento precisa de início, e o fim não pode ser antes dele', async () => {
+    expect(await createTask({ id: newId(), title: 'Sem data', kind: 'event' })).toMatchObject({ ok: false, code: 'invalid' })
+    expect(
+      await createTask({
+        id: newId(),
+        title: 'Ao contrário',
+        kind: 'event',
+        startAt: new Date(2026, 11, 20, 15),
+        dueAt: new Date(2026, 11, 20, 14),
+      })
+    ).toMatchObject({ ok: false, code: 'invalid' })
+    const id = newId()
+    await createTask({ id, title: 'Ok', kind: 'event', startAt: new Date(2026, 11, 20, 9), dueAt: new Date(2026, 11, 20, 10) })
+    expect(await updateTask({ id, startAt: null })).toMatchObject({ ok: false, code: 'invalid' })
+  })
+
+  it('tarefas continuam com coluna, como antes', async () => {
+    const id = newId()
+    await createTask({ id, title: 'Tarefa normal' })
+    expect((await listTasks(ALICE))[0]).toMatchObject({ kind: 'task', allDay: false, location: '' })
+    expect((await listTasks(ALICE))[0].columnId).not.toBeNull()
+  })
+})

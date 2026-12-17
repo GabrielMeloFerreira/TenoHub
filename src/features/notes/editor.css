@@ -530,3 +530,59 @@ html[data-editor-font='mono'] .ProseMirror {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ── Alça de arrastar blocos ─────────────────────────────────── */
+
+.block-drag-handle {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 5;
+  display: flex;
+  width: 20px;
+  height: 22px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 5px;
+  color: var(--color-muted-foreground);
+  cursor: grab;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 0.15s ease,
+    background-color 0.15s ease,
+    transform 0.08s ease-out;
+}
+
+.block-drag-handle.is-visible {
+  opacity: 0.55;
+  pointer-events: auto;
+}
+
+.block-drag-handle:hover {
+  opacity: 1;
+  background-color: var(--color-muted);
+  color: var(--color-foreground);
+}
+
+.block-drag-handle:active {
+  cursor: grabbing;
+}
+
+/* Durante o arraste, o bloco de origem fica esmaecido. */
+.ProseMirror.is-dragging-block .ProseMirror-selectednode {
+  opacity: 0.4;
+}
+
+/* No toque não há "passar o mouse": sem alça. */
+@media (hover: none) {
+  .block-drag-handle {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .block-drag-handle {
+    transition: none;
+  }
+}

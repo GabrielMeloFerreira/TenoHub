@@ -24,7 +24,7 @@ function MenuContent({
   Pick<MenuPrimitive.Positioner.Props, 'align' | 'side' | 'sideOffset'>) {
   return (
     <MenuPrimitive.Portal>
-      <MenuPrimitive.Positioner align={align} side={side} sideOffset={sideOffset} className="z-50 outline-none">
+      <MenuPrimitive.Positioner align={align} side={side} sideOffset={sideOffset} className="z-[100] outline-none">
         <MenuPrimitive.Popup
           className={cn(
             'min-w-44 origin-(--transform-origin) rounded-md border border-border bg-popover p-1 text-sm text-popover-foreground shadow-md outline-none',

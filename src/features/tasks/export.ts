@@ -57,3 +57,21 @@ export function tasksToCsv(
   ])
   return '\uFEFF' + [header, ...rows].map((r) => r.map(cell).join(';')).join('\r\n') + '\r\n'
 }
+
+/** Eventos do calendário em CSV (eventos.csv no backup), no mesmo formato das tarefas. */
+export function eventsToCsv(events: Task[], noteTitleOf: (noteId: string) => string | null): string {
+  const header = ['Título', 'Dia inteiro', 'Começa', 'Termina', 'Local', 'Lembrete', 'Descrição', 'Nota vinculada', 'Criado em']
+  const day = (value: Date | string | null) => date(value).slice(0, 10)
+  const rows = events.map((e) => [
+    e.title,
+    e.allDay ? 'Sim' : 'Não',
+    e.allDay ? day(e.startAt) : date(e.startAt),
+    e.allDay ? day(e.dueAt) : date(e.dueAt),
+    e.location ?? '',
+    date(e.remindAt),
+    e.description,
+    e.noteId ? (noteTitleOf(e.noteId) ?? '') : '',
+    date(e.createdAt),
+  ])
+  return '\uFEFF' + [header, ...rows].map((r) => r.map(cell).join(';')).join('\r\n') + '\r\n'
+}

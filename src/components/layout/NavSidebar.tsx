@@ -6,6 +6,7 @@ import {
   CheckSquare,
   LogOut,
   NotebookText,
+  PanelLeftClose,
   Plus,
   Search,
   Settings,
@@ -76,7 +77,7 @@ export default function NavSidebar({
   focusPanel,
   width,
 }: NavSidebarProps) {
-  const { isMobile, setOpenMobile } = useSidebar()
+  const { isMobile, setOpenMobile, setOpen } = useSidebar()
   const { signOut, pending: signingOut } = useSignOut()
   const mac = useIsMac()
 
@@ -97,7 +98,7 @@ export default function NavSidebar({
       <SidebarHeader className="p-3">
         <div className="flex items-center gap-2">
           <UserAvatar name={user.name} avatarUrl={user.avatarUrl} />
-          <div className="flex min-w-0 flex-col text-sm">
+          <div className="flex min-w-0 flex-1 flex-col text-sm">
             <span className="truncate font-medium text-foreground">{user.name}</span>
             <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
               {plan.tier === 'pro' ? (
@@ -114,6 +115,17 @@ export default function NavSidebar({
               )}
             </span>
           </div>
+          {!isMobile && (
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              title="Esconder a barra lateral (Ctrl/⌘ B)"
+              aria-label="Esconder a barra lateral"
+              className="shrink-0 rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground"
+            >
+              <PanelLeftClose size={16} />
+            </button>
+          )}
         </div>
 
         <button

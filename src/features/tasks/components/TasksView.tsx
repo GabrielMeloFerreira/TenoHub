@@ -96,8 +96,6 @@ export default function TasksView(props: TasksViewProps) {
     let todayOpen = 0
     let doneThisWeek = 0
     let doneLastWeek = 0
-    // Concluídas por dia nos últimos 7 dias (o último é hoje), para o mini gráfico.
-    const week = [0, 0, 0, 0, 0, 0, 0]
     for (const t of tasks) {
       if (t.status !== 'done') open++
       if (isOverdue(t, now)) overdue++
@@ -107,8 +105,6 @@ export default function TasksView(props: TasksViewProps) {
       }
       if (t.completedAt) {
         const at = toDate(t.completedAt)
-        const ago = dayDiff(at, now)
-        if (ago >= 0 && ago < 7) week[6 - ago]++
         if (dayDiff(weekStart, at) >= 0) doneThisWeek++
         else if (dayDiff(lastWeekStart, at) >= 0) doneLastWeek++
       }
@@ -130,7 +126,6 @@ export default function TasksView(props: TasksViewProps) {
       streak: completionStreak(tasks, now),
       focusToday,
       focusWeek,
-      week,
     }
   }, [tasks, sessions])
 
@@ -151,22 +146,16 @@ export default function TasksView(props: TasksViewProps) {
             <CompactToggle compact onToggle={() => setCompact(false)} />
           </div>
         ) : (
-          <div className="animate-appear pt-6">
-            <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-              <div>
-                <h2 className="font-serif text-3xl leading-tight font-normal tracking-tight text-foreground">
+          <div className="animate-appear pt-4">
+            <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+              <div className="flex min-w-0 items-baseline gap-3">
+                <h2 className="font-serif text-2xl leading-tight font-normal tracking-tight text-foreground">
                   Suas <em className="text-primary">tarefas</em>
                 </h2>
-                <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-                  <span className="first-letter:uppercase">
-                    {new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })}
-                  </span>
-                  {stats.open > 0 && (
-                    <span className="rounded-full bg-muted px-2 py-0.5 tabular-nums">
-                      {stats.open} em aberto{stats.overdue ? ` · ${stats.overdue} ${stats.overdue === 1 ? 'atrasada' : 'atrasadas'}` : ''}
-                    </span>
-                  )}
-                </p>
+                <span className="truncate text-xs text-muted-foreground first-letter:uppercase">
+                  {new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })}
+                  {stats.open > 0 && ` · ${stats.open} em aberto`}
+                </span>
               </div>
               <div className="flex items-center gap-2">
                 <AutomationsButton count={activeAutomations} onClick={() => setAutomationsOpen(true)} />
@@ -176,7 +165,7 @@ export default function TasksView(props: TasksViewProps) {
 
             <StatsStrip stats={stats} />
 
-            <QuickAdd onCreate={onCreate} className="mt-5" />
+            <QuickAdd onCreate={onCreate} className="mt-3" />
           </div>
         )}
 
@@ -314,7 +303,6 @@ type Stats = {
   streak: number
   focusToday: number
   focusWeek: number
-  week: number[]
 }
 
 function minutesLabel(min: number) {
@@ -324,123 +312,77 @@ function minutesLabel(min: number) {
   return m ? `${h}h ${m}min` : `${h}h`
 }
 
-/** Resumo no topo: o que falta hoje, ritmo da semana, sequência e foco. */
+/** Resumo compacto numa linha: o que falta hoje, ritmo da semana, sequência e foco. */
 function StatsStrip({ stats }: { stats: Stats }) {
   const diff = stats.doneThisWeek - stats.doneLastWeek
   const todayDone = stats.todayTotal - stats.todayOpen
-  const weekMax = Math.max(1, ...stats.week)
-
   return (
-    // Celular: grade 2×2 (os quatro cartões à vista); desktop largo: uma linha só.
-    <div ref={staggerRef} data-entering="" className="stagger mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-      <StatCard
-        icon={CalendarCheck}
-        tone="primary"
-        label="Para hoje"
-        value={String(stats.todayOpen)}
-        suffix={stats.todayTotal ? ` / ${stats.todayTotal}` : ''}
-        hint={
-          stats.overdue
-            ? `${stats.overdue} ${stats.overdue === 1 ? 'atrasada' : 'atrasadas'}`
-            : stats.todayTotal && !stats.todayOpen
-              ? 'tudo feito por hoje 🎉'
-              : `${stats.open} em aberto no total`
-        }
-        hintTone={stats.overdue ? 'text-destructive' : undefined}
-      >
+    <div ref={staggerRef} data-entering="" className="stagger mt-3 flex flex-wrap items-center gap-1.5">
+      <StatPill icon={CalendarCheck} tone="text-primary" title="Tarefas com prazo para hoje">
+        <b className="font-semibold text-foreground tabular-nums">{stats.todayOpen}</b>
+        para hoje
         {stats.todayTotal > 0 && (
-          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
-            <div
-              className="h-full rounded-full bg-primary transition-[width] duration-700 ease-out-soft"
+          <span className="ml-0.5 h-1 w-8 overflow-hidden rounded-full bg-muted" aria-label={`${todayDone} de ${stats.todayTotal} feitas`}>
+            <span
+              className="block h-full rounded-full bg-primary transition-[width] duration-700 ease-out-soft"
               style={{ width: `${(todayDone / stats.todayTotal) * 100}%` }}
             />
-          </div>
+          </span>
         )}
-      </StatCard>
+        {stats.overdue > 0 && (
+          <span className="text-destructive tabular-nums">
+            · {stats.overdue} {stats.overdue === 1 ? 'atrasada' : 'atrasadas'}
+          </span>
+        )}
+      </StatPill>
 
-      <StatCard
+      <StatPill
         icon={TrendingUp}
-        tone="emerald"
-        label="Concluídas na semana"
-        value={String(stats.doneThisWeek)}
-        hint={stats.doneLastWeek === 0 ? 'semana passada: 0' : `${diff >= 0 ? '+' : ''}${diff} vs semana passada`}
-        hintTone={diff > 0 ? 'text-emerald-600 dark:text-emerald-400' : undefined}
+        tone="text-emerald-600 dark:text-emerald-400"
+        title={`Concluídas nesta semana (semana passada: ${stats.doneLastWeek})`}
       >
-        {/* Mini gráfico: uma barra por dia, hoje na ponta direita. */}
-        <div className="mt-2 flex h-6 items-end gap-1" aria-label="Concluídas por dia nos últimos 7 dias">
-          {stats.week.map((n, i) => (
-            <span
-              key={i}
-              title={`${n} ${n === 1 ? 'concluída' : 'concluídas'}`}
-              className={cn('flex-1 origin-bottom animate-rise rounded-sm', i === 6 ? 'bg-emerald-500' : 'bg-emerald-500/35')}
-              style={{ height: `${Math.max(12, (n / weekMax) * 100)}%`, animationDelay: `${i * 40}ms` }}
-            />
-          ))}
-        </div>
-      </StatCard>
+        <b className="font-semibold text-foreground tabular-nums">{stats.doneThisWeek}</b>
+        na semana
+        {stats.doneLastWeek > 0 && (
+          <span className={cn('tabular-nums', diff > 0 && 'text-emerald-600 dark:text-emerald-400')}>
+            {diff >= 0 ? '+' : ''}
+            {diff}
+          </span>
+        )}
+      </StatPill>
 
-      <StatCard
-        icon={Flame}
-        tone="orange"
-        label="Sequência"
-        value={String(stats.streak)}
-        suffix={stats.streak === 1 ? ' dia' : ' dias'}
-        hint={stats.streak ? 'concluindo algo todo dia' : 'conclua uma tarefa para começar'}
-        hintTone={stats.streak >= 3 ? 'text-orange-600 dark:text-orange-400' : undefined}
-      />
+      <StatPill icon={Flame} tone="text-orange-500" title="Dias seguidos concluindo alguma tarefa">
+        <b className="font-semibold text-foreground tabular-nums">{stats.streak}</b>
+        {stats.streak === 1 ? 'dia seguido' : 'dias seguidos'}
+      </StatPill>
 
-      <StatCard
-        icon={Timer}
-        tone="sky"
-        label="Tempo focado hoje"
-        value={minutesLabel(stats.focusToday)}
-        hint={`${minutesLabel(stats.focusWeek)} na semana`}
-      />
+      <StatPill icon={Timer} tone="text-sky-500" title={`Foco hoje (${minutesLabel(stats.focusWeek)} na semana)`}>
+        <b className="font-semibold text-foreground tabular-nums">{minutesLabel(stats.focusToday)}</b>
+        de foco
+      </StatPill>
     </div>
   )
 }
 
-const TONES = {
-  primary: 'bg-primary/12 text-primary',
-  emerald: 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-400',
-  orange: 'bg-orange-500/12 text-orange-600 dark:text-orange-400',
-  sky: 'bg-sky-500/12 text-sky-600 dark:text-sky-400',
-} as const
-
-function StatCard({
+function StatPill({
   icon: Icon,
   tone,
-  label,
-  value,
-  suffix,
-  hint,
-  hintTone,
+  title,
   children,
 }: {
   icon: typeof Flame
-  tone: keyof typeof TONES
-  label: string
-  value: string
-  suffix?: string
-  hint: string
-  hintTone?: string
-  children?: React.ReactNode
+  tone: string
+  title: string
+  children: React.ReactNode
 }) {
   return (
-    <div className="group min-w-0 rounded-xl border border-border bg-card/60 px-3.5 py-3 transition-[border-color,box-shadow,translate] duration-200 hover:-translate-y-0.5 hover:border-muted-foreground/30 hover:shadow-sm sm:px-4">
-      <div className="flex items-center gap-2">
-        <span className={cn('flex size-6 shrink-0 items-center justify-center rounded-md', TONES[tone])}>
-          <Icon size={13} />
-        </span>
-        <span className="min-w-0 text-[11px] leading-tight font-medium text-muted-foreground">{label}</span>
-      </div>
-      <div className="mt-1.5 text-xl font-semibold text-foreground tabular-nums">
-        {value}
-        {suffix && <small className="text-sm font-normal text-muted-foreground">{suffix}</small>}
-      </div>
-      <div className={cn('mt-0.5 truncate text-[11px] text-muted-foreground', hintTone)}>{hint}</div>
+    <span
+      title={title}
+      className="inline-flex h-7 items-center gap-1.5 rounded-full border border-border bg-card/50 px-2.5 text-xs whitespace-nowrap text-muted-foreground transition-colors hover:border-muted-foreground/30"
+    >
+      <Icon size={13} className={cn('shrink-0', tone)} />
       {children}
-    </div>
+    </span>
   )
 }
 
